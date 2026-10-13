@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "155363306437",
+    "project_id": "foodieai-b6193",
+    "storage_bucket": "foodieai-b6193.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:155363306437:android:acf02fe75cba5ef65ab9ac",
+        "android_client_info": {
+          "package_name": "com.example.doancoso3"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDuSEfmFuiAP03U_s6Jha_v1CkZEKMu73E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:155363306437:android:b0c725ebd62500735ab9ac",
+        "android_client_info": {
+          "package_name": "com.example.food_near_me"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDuSEfmFuiAP03U_s6Jha_v1CkZEKMu73E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

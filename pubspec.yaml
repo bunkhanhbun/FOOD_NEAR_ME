@@ -1,0 +1,63 @@
+name: food_near_me
+description: Ứng dụng gợi ý món ăn và tìm quán theo vị trí
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Firebase
+  firebase_core: ^2.24.2
+  firebase_auth: ^4.16.0
+  cloud_firestore: ^4.14.0
+
+  # State Management
+  flutter_riverpod: ^2.4.10
+
+  # Bản đồ (thay Google Maps)
+  flutter_map: ^6.1.0
+  latlong2: ^0.9.0
+
+  # GPS
+  geolocator: ^11.0.0
+
+  # Networking
+  dio: ^5.4.1
+
+  # Navigation
+  go_router: ^13.1.0
+
+  # Local Storage
+  hive_flutter: ^1.1.0
+
+  # UI
+  flutter_animate: ^4.5.0
+  cached_network_image: ^3.3.1
+  fl_chart: ^0.66.2
+  cupertino_icons: ^1.0.6
+
+  #url_launcher:
+  url_launcher: ^6.2.5
+
+  #connectivity_plus
+  connectivity_plus: ^5.0.2
+
+  #tao anh ung dung
+  flutter_launcher_icons: ^0.13.1
+  image_picker: ^1.2.2
+  firebase_storage: ^11.6.5
+flutter_launcher_icons:
+    android: true
+    ios: true
+    image_path: "assets/icon/logo_app.png"
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
