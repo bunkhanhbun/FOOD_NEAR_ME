@@ -61,6 +61,11 @@ abstract class RestaurantRepository {
       );
 
   Future<void> deleteReview(String reviewId);
+  Future<void> trackEvent(String restaurantId, String type);
+  Future<List<Restaurant>> getRecommendations({
+    required double lat,
+    required double lng,
+  });
 
 
 }

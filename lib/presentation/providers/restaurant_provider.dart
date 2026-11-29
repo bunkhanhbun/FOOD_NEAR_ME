@@ -201,3 +201,22 @@ FutureProvider<List<({FeaturedDish dish, String restaurantId, String restaurantN
 
       return [...flashSaleItems, ...normalItems];
     });
+
+// ── Ghi nhận lượt xem (chạy 1 lần cho mỗi quán) ──
+final restaurantViewTrackerProvider =
+FutureProvider.family<void, String>((ref, id) async {
+  final repo = ref.read(restaurantRepositoryProvider);
+  await repo.incrementViewCount(id);
+  await repo.trackEvent(id, 'view');
+  ref.invalidate(recommendationsProvider);
+});
+
+// ── Gợi ý cá nhân hóa ──────────────────────────
+final recommendationsProvider = FutureProvider<List<Restaurant>>((ref) async {
+  final location = ref.watch(locationProvider);
+  if (!location.hasLocation) return [];
+  return ref.read(restaurantRepositoryProvider).getRecommendations(
+    lat: location.lat!,
+    lng: location.lng!,
+  );
+});

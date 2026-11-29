@@ -42,6 +42,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final trending   = ref.watch(trendingRestaurantsProvider);
 
     return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.push('/chat'),
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.smart_toy_rounded),
+        label: const Text('Hỏi trợ lý'),
+      ),
       body: Column(
         children: [
           // ── TOP HALF: Map ─────────────────────
@@ -260,6 +267,57 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
                     // Category Filter
                     const CategoryFilter(),
+                    const SizedBox(height: 20),
+
+                    // Section 0: Dành riêng cho bạn
+                    const _SectionHeader(title: '✨ Dành riêng cho bạn'),
+                    const SizedBox(height: 12),
+                    ref.watch(recommendationsProvider).when(
+                      data: (restaurants) => restaurants.isEmpty
+                          ? const SizedBox()
+                          : SizedBox(
+                        height: 232,
+                        child: ListView.separated(
+                          padding:
+                          const EdgeInsets.symmetric(horizontal: 16),
+                          scrollDirection: Axis.horizontal,
+                          itemCount: restaurants.length,
+                          separatorBuilder: (_, __) =>
+                          const SizedBox(width: 12),
+                          itemBuilder: (_, i) => SizedBox(
+                            width: 200,
+                            child: Column(
+                              crossAxisAlignment:
+                              CrossAxisAlignment.start,
+                              children: [
+                                RestaurantCard(
+                                    restaurant: restaurants[i]),
+                                const SizedBox(height: 6),
+                                Text(
+                                  _reasonText(restaurants[i].reasons),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.primary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                              .animate(delay: (i * 60).ms)
+                              .fadeIn()
+                              .slideX(begin: 0.2),
+                        ),
+                      ),
+                      loading: () => const SizedBox(
+                          height: 120,
+                          child: Center(
+                              child: CircularProgressIndicator())),
+                      error: (_, __) => const SizedBox(),
+                    ),
+
                     const SizedBox(height: 20),
 
                     // Section 1: Gần nhất
@@ -643,4 +701,28 @@ class _EmptySection extends StatelessWidget {
           style: const TextStyle(color: AppColors.textSecondary)),
     );
   }
+}
+
+String _reasonText(List<String> reasons) {
+  const categoryNames = {
+    'com': 'Cơm',
+    'bun': 'Bún/Phở',
+    'trasua': 'Trà sữa',
+    'anvat': 'Ăn vặt',
+  };
+  for (final r in reasons) {
+    if (r.startsWith('category:')) {
+      final c = r.substring(9);
+      return 'Vì bạn hay xem ${categoryNames[c] ?? c}';
+    }
+  }
+  for (final r in reasons) {
+    if (r.startsWith('hashtag:')) {
+      return 'Giống ${r.substring(8)} bạn từng xem';
+    }
+  }
+  if (reasons.contains('near')) return 'Rất gần bạn';
+  if (reasons.contains('popular')) return 'Được nhiều người xem';
+  if (reasons.contains('top_rated')) return 'Đánh giá cao';
+  return 'Gợi ý cho bạn';
 }

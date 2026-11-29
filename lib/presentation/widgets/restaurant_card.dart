@@ -109,10 +109,16 @@ class RestaurantCard extends ConsumerWidget {
                     bottom: 8,
                     right: 8,
                     child: GestureDetector(
-                      onTap: () => ref
-                          .read(userRepositoryProvider)
-                          .toggleFavoriteRestaurant(
-                          restaurant.id, !isFav),
+                      onTap: () {
+                        ref
+                            .read(userRepositoryProvider)
+                            .toggleFavoriteRestaurant(
+                            restaurant.id, !isFav);
+                        ref
+                            .read(restaurantRepositoryProvider)
+                            .trackEvent(restaurant.id,
+                            isFav ? 'unfavorite' : 'favorite');
+                      },
                       child: Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(

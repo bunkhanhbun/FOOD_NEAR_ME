@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-
+import 'presentation/screens/chat/chat_screen.dart';
 import 'core/constants/app_colors.dart';
 import 'core/constants/app_theme.dart';
 import 'data/datasources/local/hive_local_datasource.dart';
@@ -136,6 +136,11 @@ class _FoodNearMeAppState extends State<FoodNearMeApp> {
           builder: (_, state) => ManageDishesScreen(
             restaurantId: state.pathParameters['id']!,
           ),
+        ),
+
+        GoRoute(
+          path: '/chat',
+          builder: (_, __) => const ChatScreen(),
         ),
 
         GoRoute(

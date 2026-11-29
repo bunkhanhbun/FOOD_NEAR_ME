@@ -8,6 +8,7 @@ import '../../data/repositories/restaurant_repository_impl.dart';
 import '../../domain/entities/user.dart';
 import '../../domain/repositories/user_repository.dart';
 import '../../domain/repositories/restaurant_repository.dart';
+import '../../data/datasources/remote/api_datasource.dart';
 
 // ── Infrastructure Providers ───────────────────
 final firebaseDataSourceProvider =
@@ -15,6 +16,9 @@ Provider((_) => FirebaseDataSource());
 
 final overpassDataSourceProvider =
 Provider((_) => OverpassDataSource());
+
+final apiDataSourceProvider =
+Provider((_) => ApiDataSource());
 
 final localDataSourceProvider =
 Provider((_) => HiveLocalDataSource());
@@ -28,6 +32,7 @@ final restaurantRepositoryProvider =
 Provider<RestaurantRepository>((ref) =>
     RestaurantRepositoryImpl(
       firebase: ref.read(firebaseDataSourceProvider),
+      api: ref.read(apiDataSourceProvider),
       overpass: ref.read(overpassDataSourceProvider),
       local: ref.read(localDataSourceProvider),
     ));

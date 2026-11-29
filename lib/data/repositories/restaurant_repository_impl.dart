@@ -5,17 +5,21 @@ import '../datasources/remote/overpass_datasource.dart';
 import '../datasources/local/hive_local_datasource.dart';
 import '../models/restaurant_model.dart';
 import '../../core/utils/location_utils.dart';
+import '../datasources/remote/api_datasource.dart';
 
 class RestaurantRepositoryImpl implements RestaurantRepository {
   final FirebaseDataSource _firebase;
+  final ApiDataSource _api;
   final OverpassDataSource _overpass;
   final HiveLocalDataSource _local;
 
   RestaurantRepositoryImpl({
     required FirebaseDataSource firebase,
+    required ApiDataSource api,
     required OverpassDataSource overpass,
     required HiveLocalDataSource local,
   })  : _firebase = firebase,
+        _api = api,
         _overpass = overpass,
         _local = local;
 
@@ -31,7 +35,7 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
     final bool showAllFirestoreRestaurants = radiusKm >= 9999.0;
 
     // 1. Lấy từ Firestore trước
-    final firestoreResults = await _firebase.getNearbyRestaurants(
+    final firestoreResults = await _api.getNearby(
       lat: lat,
       lng: lng,
       radiusKm: radiusKm,
@@ -85,16 +89,8 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
   Future<List<Restaurant>> getTrendingRestaurants({
     required double lat,
     required double lng,
-  }) async {
-    final results = await _firebase.getTrendingRestaurants();
-    for (final r in results) {
-      r.distanceKm = LocationUtils.calculateDistance(
-          lat, lng, r.lat, r.lng);
-    }
-    return results
-        .where((r) => (r.distanceKm ?? 0) <= 5.0)
-        .toList();
-  }
+  }) =>
+      _api.getTrending(lat: lat, lng: lng);
 
   @override
   Future<List<FeaturedDish>> getFlashSaleDishes({
@@ -114,7 +110,7 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
 
   @override
   Future<Restaurant?> getRestaurantById(String id) async {
-    final result = await _firebase.getRestaurantById(id);
+    final result = await _api.getById(id);
 
     if (result != null) {
       await _local.cacheRestaurant(id, result.toFirestore());
@@ -126,7 +122,7 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
   @override
   Future<List<Restaurant>> searchRestaurants(String query) async {
     await _local.addSearchHistory(query);
-    final firestore = await _firebase.searchRestaurants(query);
+    final firestore = await _api.search(query);
     return firestore;
   }
 
@@ -195,5 +191,13 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
   Future<void> deleteReview(String reviewId) =>
       _firebase.deleteReview(reviewId);
 
-
+  @override
+  Future<void> trackEvent(String restaurantId, String type) =>
+      _api.trackEvent(restaurantId, type);
+  @override
+  Future<List<Restaurant>> getRecommendations({
+    required double lat,
+    required double lng,
+  }) =>
+      _api.getRecommendations(lat: lat, lng: lng);
 }

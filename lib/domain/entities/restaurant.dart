@@ -20,6 +20,8 @@ class Restaurant {
   // Tính toán động
   double? distanceKm;
   bool isFavorited;
+  double? score;
+  List<String> reasons = [];
 
   Restaurant({
     required this.id,

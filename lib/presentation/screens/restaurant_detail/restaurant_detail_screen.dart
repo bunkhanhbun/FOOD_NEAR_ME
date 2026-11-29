@@ -38,11 +38,8 @@ class RestaurantDetailScreen extends ConsumerWidget {
             body: const Center(child: Text('Không tìm thấy quán')),
           );
         }
-
-        // Tăng view count
-        ref
-            .read(restaurantRepositoryProvider)
-            .incrementViewCount(restaurantId);
+        // Ghi nhận lượt xem (1 lần cho mỗi quán)
+        ref.watch(restaurantViewTrackerProvider(restaurantId));
 
         return Scaffold(
           body: CustomScrollView(
@@ -235,10 +232,16 @@ class RestaurantDetailScreen extends ConsumerWidget {
                               final isFav =
                               favIds.contains(restaurantId);
                               return OutlinedButton.icon(
-                                onPressed: () => ref
-                                    .read(userRepositoryProvider)
-                                    .toggleFavoriteRestaurant(
-                                    restaurantId, !isFav),
+                                onPressed: () {
+                                  ref
+                                      .read(userRepositoryProvider)
+                                      .toggleFavoriteRestaurant(
+                                      restaurantId, !isFav);
+                                  ref
+                                      .read(restaurantRepositoryProvider)
+                                      .trackEvent(restaurantId,
+                                      isFav ? 'unfavorite' : 'favorite');
+                                },
                                 icon: Icon(
                                   isFav
                                       ? Icons.favorite_rounded
