@@ -1,3 +1,4 @@
+
 import '../../domain/entities/restaurant.dart';
 import '../../domain/repositories/restaurant_repository.dart';
 import '../datasources/remote/firebase_datasource.dart';
@@ -6,7 +7,7 @@ import '../datasources/local/hive_local_datasource.dart';
 import '../models/restaurant_model.dart';
 import '../../core/utils/location_utils.dart';
 import '../datasources/remote/api_datasource.dart';
-
+typedef ReviewMap = Map<String, dynamic>;
 class RestaurantRepositoryImpl implements RestaurantRepository {
   final FirebaseDataSource _firebase;
   final ApiDataSource _api;
@@ -30,11 +31,11 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
     double radiusKm = 5.0,
     String? category,
   }) async {
-    // Khi radiusKm rất lớn, đây là chế độ "Tất cả" ở trang chủ:
-    // lấy toàn bộ quán trong Firestore, không lọc mất quán theo khoảng cách.
+    // Khi radiusKm ráº¥t lá»›n, Ä‘Ã¢y lÃ  cháº¿ Ä‘á»™ "Táº¥t cáº£" á»Ÿ trang chá»§:
+    // láº¥y toÃ n bá»™ quÃ¡n trong Firestore, khÃ´ng lá»c máº¥t quÃ¡n theo khoáº£ng cÃ¡ch.
     final bool showAllFirestoreRestaurants = radiusKm >= 9999.0;
 
-    // 1. Lấy từ Firestore trước
+    // 1. Láº¥y tá»« Firestore trÆ°á»›c
     final firestoreResults = await _api.getNearby(
       lat: lat,
       lng: lng,
@@ -42,8 +43,8 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
       category: category,
     );
 
-    // 2. Chỉ gọi Overpass khi thật sự cần tìm quán gần theo bán kính nhỏ.
-    // Không gọi Overpass với bán kính cực lớn vì API có thể trả thiếu/chậm/lỗi.
+    // 2. Chá»‰ gá»i Overpass khi tháº­t sá»± cáº§n tÃ¬m quÃ¡n gáº§n theo bÃ¡n kÃ­nh nhá».
+    // KhÃ´ng gá»i Overpass vá»›i bÃ¡n kÃ­nh cá»±c lá»›n vÃ¬ API cÃ³ thá»ƒ tráº£ thiáº¿u/cháº­m/lá»—i.
     final overpassResults = showAllFirestoreRestaurants
         ? <Restaurant>[]
         : await _overpass.getNearbyRestaurants(
@@ -52,7 +53,7 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
       radiusMeters: radiusKm * 1000,
     );
 
-    // 3. Merge kết quả, tránh trùng
+    // 3. Merge káº¿t quáº£, trÃ¡nh trÃ¹ng
     final Map<String, Restaurant> merged = {};
     for (final r in firestoreResults) {
       merged[r.id] = r;
@@ -63,23 +64,23 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
       }
     }
 
-    // 4. Filter theo category nếu có
+    // 4. Filter theo category náº¿u cÃ³
     var results = merged.values.toList();
     if (category != null && category != 'all') {
       results = results.where((r) => r.category == category).toList();
     }
 
-    // 5. Tính khoảng cách
+    // 5. TÃ­nh khoáº£ng cÃ¡ch
     for (final r in results) {
       r.distanceKm = LocationUtils.calculateDistance(lat, lng, r.lat, r.lng);
     }
 
-    // 6. Chỉ lọc bán kính khi KHÔNG phải chế độ "Tất cả".
+    // 6. Chá»‰ lá»c bÃ¡n kÃ­nh khi KHÃ”NG pháº£i cháº¿ Ä‘á»™ "Táº¥t cáº£".
     if (!showAllFirestoreRestaurants) {
       results = results.where((r) => (r.distanceKm ?? 0) <= radiusKm).toList();
     }
 
-    // 7. Sắp xếp từ gần đến xa
+    // 7. Sáº¯p xáº¿p tá»« gáº§n Ä‘áº¿n xa
     results.sort((a, b) => (a.distanceKm ?? 0).compareTo(b.distanceKm ?? 0));
 
     return results;
@@ -97,8 +98,8 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
     required double lat,
     required double lng,
   }) async {
-    final restaurants = await getNearbyRestaurants(
-        lat: lat, lng: lng, radiusKm: 5.0);
+    final restaurants =
+    await getNearbyRestaurants(lat: lat, lng: lng, radiusKm: 5.0);
     final dishes = <FeaturedDish>[];
     for (final r in restaurants) {
       dishes.addAll(
@@ -121,9 +122,8 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
 
   @override
   Future<List<Restaurant>> searchRestaurants(String query) async {
-    await _local.addSearchHistory(query);
-    final firestore = await _api.search(query);
-    return firestore;
+    final results = await _api.search(query);
+    return results;
   }
 
   @override
@@ -176,7 +176,7 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
       _firebase.addReview(restaurantId, review);
 
   @override
-  Stream<List<Map<String, dynamic>>> watchReviews(
+  Stream<List<ReviewMap>> watchReviews(
       String restaurantId) =>
       _firebase.watchReviews(restaurantId);
 
@@ -194,6 +194,7 @@ class RestaurantRepositoryImpl implements RestaurantRepository {
   @override
   Future<void> trackEvent(String restaurantId, String type) =>
       _api.trackEvent(restaurantId, type);
+
   @override
   Future<List<Restaurant>> getRecommendations({
     required double lat,

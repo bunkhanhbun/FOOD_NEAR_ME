@@ -1,20 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:latlong2/latlong.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
-import '../../../core/utils/location_utils.dart';
-import '../../../domain/entities/restaurant.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
-import '../../providers/map_provider.dart';
 import '../../providers/restaurant_provider.dart';
 import '../../widgets/restaurant_card.dart';
 import '../../widgets/flash_sale_card.dart';
 import '../../widgets/category_filter.dart';
+import '../../widgets/home_map.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -24,8 +20,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  final _mapController = MapController();
-  final _searchCtrl    = TextEditingController();
+  final _searchCtrl = TextEditingController();
 
   @override
   void dispose() {
@@ -35,11 +30,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final location   = ref.watch(locationProvider);
-    final mapState   = ref.watch(mapProvider);
-    final user       = ref.watch(currentUserProvider).valueOrNull;
-    final nearby     = ref.watch(nearbyRestaurantsProvider);
-    final trending   = ref.watch(trendingRestaurantsProvider);
+    final location = ref.watch(locationProvider);
+    final user     = ref.watch(currentUserProvider).valueOrNull;
+    final nearby   = ref.watch(nearbyRestaurantsProvider);
+    final trending = ref.watch(trendingRestaurantsProvider);
 
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
@@ -56,133 +50,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             flex: 1,
             child: Stack(
               children: [
-                // Map
-                location.hasLocation
-                    ? FlutterMap(
-                  mapController: _mapController,
-                  options: MapOptions(
-                    initialCenter: LatLng(
-                        location.lat!, location.lng!),
-                    initialZoom: 15,
-                    onTap: (_, __) =>
-                        ref.read(mapProvider.notifier)
-                            .clearSelection(),
-                  ),
-                  children: [
-                    // OSM Tile Layer
-                    TileLayer(
-                      urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName:
-                      'com.foodnearme.app',
-                    ),
-
-                    // Route Polyline
-                    if (mapState.routePoints.isNotEmpty)
-                      PolylineLayer(
-                        polylines: [
-                          Polyline(
-                            points: mapState.routePoints,
-                            color: AppColors.mapRoute,
-                            strokeWidth: 4,
-                          ),
-                        ],
-                      ),
-
-                    // Markers
-                    MarkerLayer(
-                      markers: [
-                        // User location
-                        Marker(
-                          point: LatLng(
-                              location.lat!, location.lng!),
-                          width: 40,
-                          height: 40,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                  color: Colors.white,
-                                  width: 3),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.primary
-                                      .withOpacity(0.4),
-                                  blurRadius: 8,
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.person_rounded,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                          ),
-                        ),
-
-                        // Restaurant markers
-                        ...nearby.valueOrNull
-                            ?.map((r) => Marker(
-                          point:
-                          LatLng(r.lat, r.lng),
-                          width: 36,
-                          height: 36,
-                          child: GestureDetector(
-                            onTap: () {
-                              ref
-                                  .read(mapProvider
-                                  .notifier)
-                                  .selectRestaurant(
-                                  r);
-                              ref
-                                  .read(mapProvider
-                                  .notifier)
-                                  .getRoute(
-                                fromLat:
-                                location.lat!,
-                                fromLng:
-                                location.lng!,
-                                toLat: r.lat,
-                                toLng: r.lng,
-                              );
-                            },
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: r.isOpen
-                                    ? AppColors
-                                    .mapMarkerOpen
-                                    : AppColors.error,
-                                shape:
-                                BoxShape.circle,
-                                border: Border.all(
-                                    color: Colors.white,
-                                    width: 2),
-                              ),
-                              child: const Icon(
-                                Icons
-                                    .restaurant_rounded,
-                                color: Colors.white,
-                                size: 18,
-                              ),
-                            ),
-                          ),
-                        ))
-                            .toList() ??
-                            [],
-                      ],
-                    ),
-                  ],
-                )
-                    : Container(
-                  color: AppColors.surfaceVariant,
-                  child: const Center(
-                    child: CircularProgressIndicator(
-                        color: AppColors.primary),
-                  ),
-                ),
-
-                // ── Search Bar overlay ────────
+                const Positioned.fill(child: HomeMap()),
                 Positioned(
                   top: MediaQuery.of(context).padding.top + 12,
                   left: 16,
@@ -193,40 +61,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     user: user,
                   ),
                 ),
-
-                // ── GPS Button ────────────────
-                Positioned(
-                  bottom: 16,
-                  right: 16,
-                  child: FloatingActionButton.small(
-                    backgroundColor: AppColors.surface,
-                    onPressed: () async {
-                      await ref
-                          .read(locationProvider.notifier)
-                          .getCurrentLocation();
-                      if (location.hasLocation) {
-                        _mapController.move(
-                          LatLng(location.lat!, location.lng!),
-                          15,
-                        );
-                      }
-                    },
-                    child: const Icon(Icons.my_location_rounded,
-                        color: AppColors.primary),
-                  ),
-                ),
-
-                // ── Selected Restaurant Card ──
-                if (mapState.selectedRestaurant != null)
-                  Positioned(
-                    bottom: 16,
-                    left: 16,
-                    right: 60,
-                    child: _SelectedRestaurantCard(
-                      restaurant: mapState.selectedRestaurant!,
-                      location: location,
-                    ),
-                  ),
               ],
             ),
           ),
@@ -278,8 +112,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           : SizedBox(
                         height: 232,
                         child: ListView.separated(
-                          padding:
-                          const EdgeInsets.symmetric(horizontal: 16),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16),
                           scrollDirection: Axis.horizontal,
                           itemCount: restaurants.length,
                           separatorBuilder: (_, __) =>
@@ -294,7 +128,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     restaurant: restaurants[i]),
                                 const SizedBox(height: 6),
                                 Text(
-                                  _reasonText(restaurants[i].reasons),
+                                  _reasonText(
+                                      restaurants[i].reasons),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -313,8 +148,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                       loading: () => const SizedBox(
                           height: 120,
-                          child: Center(
-                              child: CircularProgressIndicator())),
+                          child:
+                          Center(child: CircularProgressIndicator())),
                       error: (_, __) => const SizedBox(),
                     ),
 
@@ -328,8 +163,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     const SizedBox(height: 12),
                     nearby.when(
                       data: (restaurants) => restaurants.isEmpty
-                          ? _EmptySection(
-                          message: AppStrings.errorNoNearby)
+                          ? _EmptySection(message: AppStrings.errorNoNearby)
                           : SizedBox(
                         height: 200,
                         child: ListView.separated(
@@ -339,17 +173,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           itemCount: restaurants.length,
                           separatorBuilder: (_, __) =>
                           const SizedBox(width: 12),
-                          itemBuilder: (_, i) =>
-                              RestaurantCard(
-                                restaurant: restaurants[i],
-                              ).animate(
-                                  delay: (i * 60).ms)
-                                  .fadeIn()
-                                  .slideX(begin: 0.2),
+                          itemBuilder: (_, i) => RestaurantCard(
+                            restaurant: restaurants[i],
+                          )
+                              .animate(delay: (i * 60).ms)
+                              .fadeIn()
+                              .slideX(begin: 0.2),
                         ),
                       ),
-                      loading: () => const Center(
-                          child: CircularProgressIndicator()),
+                      loading: () =>
+                      const Center(child: CircularProgressIndicator()),
                       error: (e, _) => _EmptySection(message: '$e'),
                     ),
 
@@ -363,8 +196,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     const SizedBox(height: 12),
                     trending.when(
                       data: (restaurants) => restaurants.isEmpty
-                          ? _EmptySection(
-                          message: 'Chưa có dữ liệu')
+                          ? _EmptySection(message: 'Chưa có dữ liệu')
                           : SizedBox(
                         height: 200,
                         child: ListView.separated(
@@ -374,15 +206,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           itemCount: restaurants.length,
                           separatorBuilder: (_, __) =>
                           const SizedBox(width: 12),
-                          itemBuilder: (_, i) =>
-                              RestaurantCard(
-                                restaurant: restaurants[i],
-                                showTrending: true,
-                              ),
+                          itemBuilder: (_, i) => RestaurantCard(
+                            restaurant: restaurants[i],
+                            showTrending: true,
+                          ),
                         ),
                       ),
-                      loading: () => const Center(
-                          child: CircularProgressIndicator()),
+                      loading: () =>
+                      const Center(child: CircularProgressIndicator()),
                       error: (_, __) => const SizedBox(),
                     ),
 
@@ -403,8 +234,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           : SizedBox(
                         height: 220,
                         child: ListView.separated(
-                          padding:
-                          const EdgeInsets.symmetric(horizontal: 16),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16),
                           scrollDirection: Axis.horizontal,
                           itemCount: items.length,
                           separatorBuilder: (_, __) =>
@@ -451,8 +282,7 @@ class _SearchBar extends ConsumerWidget {
         GestureDetector(
           onTap: () => _showLocationPicker(context, ref),
           child: Container(
-            padding: const EdgeInsets.symmetric(
-                horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(20),
@@ -489,8 +319,7 @@ class _SearchBar extends ConsumerWidget {
         GestureDetector(
           onTap: () => context.push('/search'),
           child: Container(
-            padding: const EdgeInsets.symmetric(
-                horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
@@ -503,13 +332,11 @@ class _SearchBar extends ConsumerWidget {
             ),
             child: const Row(
               children: [
-                Icon(Icons.search_rounded,
-                    color: AppColors.textHint),
+                Icon(Icons.search_rounded, color: AppColors.textHint),
                 SizedBox(width: 10),
                 Text(
                   AppStrings.searchHint,
-                  style: TextStyle(
-                      color: AppColors.textHint, fontSize: 14),
+                  style: TextStyle(color: AppColors.textHint, fontSize: 14),
                 ),
               ],
             ),
@@ -523,8 +350,7 @@ class _SearchBar extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
-        borderRadius:
-        BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (_) => _LocationPickerSheet(user: user),
     );
@@ -544,8 +370,7 @@ class _LocationPickerSheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('Chọn vị trí',
-              style: TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.w700)),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 16),
 
           // GPS
@@ -555,9 +380,7 @@ class _LocationPickerSheet extends ConsumerWidget {
             title: const Text('Vị trí hiện tại'),
             onTap: () async {
               Navigator.pop(context);
-              await ref
-                  .read(locationProvider.notifier)
-                  .getCurrentLocation();
+              await ref.read(locationProvider.notifier).getCurrentLocation();
             },
           ),
 
@@ -573,86 +396,13 @@ class _LocationPickerSheet extends ConsumerWidget {
               ),
               title: Text(addr.label),
               subtitle: Text(addr.address,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis),
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
               onTap: () {
                 Navigator.pop(context);
-                ref
-                    .read(locationProvider.notifier)
-                    .setSavedAddress(addr);
+                ref.read(locationProvider.notifier).setSavedAddress(addr);
               },
             )),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _SelectedRestaurantCard extends ConsumerWidget {
-  final Restaurant restaurant;
-  final LocationState location;
-  const _SelectedRestaurantCard(
-      {required this.restaurant, required this.location});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withOpacity(0.1),
-              blurRadius: 10),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: AppColors.surfaceVariant,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(Icons.restaurant_rounded,
-                color: AppColors.primary),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(restaurant.name,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                Text(
-                  restaurant.distanceKm != null
-                      ? LocationUtils.formatDistance(
-                      restaurant.distanceKm!)
-                      : '',
-                  style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () =>
-                context.push('/restaurant/${restaurant.id}'),
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 12, vertical: 8),
-              minimumSize: Size.zero,
-            ),
-            child: const Text('Xem', style: TextStyle(fontSize: 12)),
-          ),
         ],
       ),
     );
@@ -674,14 +424,13 @@ class _SectionHeader extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(title,
-              style: const TextStyle(
-                  fontSize: 16, fontWeight: FontWeight.w700)),
+              style:
+              const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           if (onSeeAll != null)
             TextButton(
               onPressed: onSeeAll,
               child: Text(AppStrings.seeAll,
-                  style:
-                  const TextStyle(color: AppColors.primary)),
+                  style: const TextStyle(color: AppColors.primary)),
             ),
         ],
       ),

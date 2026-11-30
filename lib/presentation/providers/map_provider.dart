@@ -1,44 +1,69 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+import '../../core/utils/location_utils.dart';
 import '../../domain/entities/restaurant.dart';
 
 class MapState {
   final Restaurant? selectedRestaurant;
   final List<LatLng> routePoints;
+  final double? routeDistanceKm;
+  final int? routeMinutes;
   final bool isLoadingRoute;
 
   const MapState({
     this.selectedRestaurant,
     this.routePoints = const [],
+    this.routeDistanceKm,
+    this.routeMinutes,
     this.isLoadingRoute = false,
   });
 
   MapState copyWith({
     Restaurant? selectedRestaurant,
     List<LatLng>? routePoints,
+    double? routeDistanceKm,
+    int? routeMinutes,
     bool? isLoadingRoute,
     bool clearSelection = false,
+    bool clearRoute = false,
   }) =>
       MapState(
         selectedRestaurant: clearSelection
             ? null
             : selectedRestaurant ?? this.selectedRestaurant,
-        routePoints: routePoints ?? this.routePoints,
+        routePoints: clearRoute ? const [] : routePoints ?? this.routePoints,
+        routeDistanceKm:
+        clearRoute ? null : routeDistanceKm ?? this.routeDistanceKm,
+        routeMinutes: clearRoute ? null : routeMinutes ?? this.routeMinutes,
         isLoadingRoute: isLoadingRoute ?? this.isLoadingRoute,
       );
+}
+
+class _Route {
+  final List<LatLng> points;
+  final double distanceKm;
+  final int minutes;
+  const _Route(this.points, this.distanceKm, this.minutes);
 }
 
 class MapNotifier extends StateNotifier<MapState> {
   MapNotifier() : super(const MapState());
 
+  final _dio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 8),
+    receiveTimeout: const Duration(seconds: 10),
+  ));
+
   void selectRestaurant(Restaurant restaurant) {
-    state = state.copyWith(selectedRestaurant: restaurant);
+    state = state.copyWith(selectedRestaurant: restaurant, clearRoute: true);
   }
 
   void clearSelection() {
     state = state.copyWith(
       clearSelection: true,
-      routePoints: [],
+      clearRoute: true,
+      isLoadingRoute: false,
     );
   }
 
@@ -48,45 +73,66 @@ class MapNotifier extends StateNotifier<MapState> {
     required double toLat,
     required double toLng,
   }) async {
-    state = state.copyWith(isLoadingRoute: true);
+    final targetId = state.selectedRestaurant?.id;
+    state = state.copyWith(isLoadingRoute: true, clearRoute: true);
+
+    _Route route;
     try {
-      // Dùng OSRM API miễn phí
-      final points = await _fetchOSRMRoute(
-        fromLat, fromLng, toLat, toLng,
-      );
-      state = state.copyWith(
-        routePoints: points,
-        isLoadingRoute: false,
-      );
-    } catch (e) {
-      state = state.copyWith(isLoadingRoute: false);
+      route = await _fetchOsrm(fromLat, fromLng, toLat, toLng);
+    } catch (_) {
+      // OSRM lỗi hoặc không có mạng: vẽ đường thẳng để tính năng không hỏng
+      route = _straightLine(fromLat, fromLng, toLat, toLng);
     }
+
+    // Người dùng đã chọn quán khác (hoặc bỏ chọn) trong lúc chờ -> bỏ kết quả cũ
+    if (state.selectedRestaurant?.id != targetId) return;
+
+    state = state.copyWith(
+      routePoints: route.points,
+      routeDistanceKm: route.distanceKm,
+      routeMinutes: route.minutes,
+      isLoadingRoute: false,
+    );
   }
 
-  Future<List<LatLng>> _fetchOSRMRoute(
-      double fromLat, double fromLng,
-      double toLat, double toLng,
+  Future<_Route> _fetchOsrm(
+      double fromLat,
+      double fromLng,
+      double toLat,
+      double toLng,
       ) async {
-    // OSRM public API
-    final url =
-        'https://router.project-osrm.org/route/v1/driving/'
-        '$fromLng,$fromLat;$toLng,$toLat'
-        '?overview=full&geometries=geojson';
+    final res = await _dio.get(
+      'https://router.project-osrm.org/route/v1/driving/'
+          '$fromLng,$fromLat;$toLng,$toLat',
+      queryParameters: {'overview': 'full', 'geometries': 'geojson'},
+    );
+    final route = (res.data['routes'] as List).first as Map;
+    final coords = route['geometry']['coordinates'] as List;
+    final points = coords
+        .map((c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))
+        .toList();
+    return _Route(
+      points,
+      (route['distance'] as num).toDouble() / 1000,
+      ((route['duration'] as num).toDouble() / 60).ceil(),
+    );
+  }
 
-    try {
-      final uri = Uri.parse(url);
-      // Dùng http package hoặc dio
-      // Đơn giản hoá: trả về đường thẳng
-      return [
-        LatLng(fromLat, fromLng),
-        LatLng(toLat, toLng),
-      ];
-    } catch (e) {
-      return [];
-    }
+  _Route _straightLine(
+      double fromLat,
+      double fromLng,
+      double toLat,
+      double toLng,
+      ) {
+    final km = LocationUtils.calculateDistance(fromLat, fromLng, toLat, toLng);
+    return _Route(
+      [LatLng(fromLat, fromLng), LatLng(toLat, toLng)],
+      km,
+      LocationUtils.estimateDrivingMinutes(km),
+    );
   }
 }
 
-final mapProvider =
-StateNotifierProvider<MapNotifier, MapState>(
-        (_) => MapNotifier());
+final mapProvider = StateNotifierProvider<MapNotifier, MapState>(
+      (_) => MapNotifier(),
+);
