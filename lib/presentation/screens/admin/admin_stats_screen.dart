@@ -29,9 +29,12 @@ class AdminStatsScreen extends ConsumerWidget {
               .take(5)
               .toList();
 
-          final maxY = top5.isEmpty
-              ? 10.0
-              : (top5.first.viewCount.toDouble() + 10.0);
+          final maxViews = top5.isEmpty
+              ? 1
+              : top5
+              .map((r) => r.viewCount)
+              .reduce((a, b) => a > b ? a : b)
+              .clamp(1, 1 << 30);
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -69,7 +72,7 @@ class AdminStatsScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 20),
 
-              // Biểu đồ Top 5
+              // Biểu đồ Top 5 (tên quán đầy đủ + thứ hạng, không trùng mục dưới)
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -94,134 +97,132 @@ class AdminStatsScreen extends ConsumerWidget {
                         child: Center(child: Text('Chưa có dữ liệu lượt xem')),
                       )
                     else
-                      SizedBox(
-                        height: 220,
-                        child: BarChart(
-                          BarChartData(
-                            alignment: BarChartAlignment.spaceAround,
-                            maxY: maxY,
-                            barGroups: top5
-                                .asMap()
-                                .entries
-                                .map(
-                                  (e) => BarChartGroupData(
-                                x: e.key,
-                                barRods: [
-                                  BarChartRodData(
-                                    toY: e.value.viewCount.toDouble(),
-                                    color: AppColors.primary,
-                                    width: 22,
-                                    borderRadius: BorderRadius.circular(6),
+                      ...top5.asMap().entries.map((entry) {
+                        final index = entry.key;
+                        final rank = index + 1;
+                        final item = entry.value;
+                        final ratio =
+                        (item.viewCount / maxViews).clamp(0.0, 1.0);
+                        final barColor = rank == 1
+                            ? AppColors.primary
+                            : AppColors.primary.withOpacity(0.75);
+
+                        return Padding(
+                          padding: EdgeInsets.only(
+                              bottom: index == top5.length - 1 ? 0 : 14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 24,
+                                    height: 24,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: rank == 1
+                                          ? AppColors.accent.withOpacity(0.2)
+                                          : AppColors.primary.withOpacity(0.12),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Text(
+                                      '#$rank',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: rank == 1
+                                            ? const Color(0xFFB45309)
+                                            : AppColors.primary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      item.name,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '${item.viewCount} lượt xem',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: barColor,
+                                    ),
                                   ),
                                 ],
                               ),
-                            )
-                                .toList(),
-                            titlesData: FlTitlesData(
-                              bottomTitles: AxisTitles(
-                                sideTitles: SideTitles(
-                                  showTitles: true,
-                                  getTitlesWidget: (v, _) {
-                                    final idx = v.toInt();
-                                    if (idx < 0 || idx >= top5.length) {
-                                      return const SizedBox();
-                                    }
-                                    return Padding(
-                                      padding: const EdgeInsets.only(top: 6),
-                                      child: Text(
-                                        top5[idx].name.split(' ').first,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
+                              const SizedBox(height: 6),
+                              LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final fullWidth = constraints.maxWidth;
+                                  final fillWidth = item.viewCount == 0
+                                      ? 0.0
+                                      : fullWidth * ratio;
+
+                                  return SizedBox(
+                                    height: 14,
+                                    child: Stack(
+                                      children: [
+                                        Container(
+                                          width: fullWidth,
+                                          height: 14,
+                                          decoration: BoxDecoration(
+                                            color: AppColors.surfaceVariant
+                                                .withOpacity(0.55),
+                                            borderRadius:
+                                            BorderRadius.circular(7),
+                                          ),
                                         ),
-                                      ),
-                                    );
-                                  },
-                                ),
+                                        if (fillWidth > 0)
+                                          Container(
+                                            width: fillWidth,
+                                            height: 14,
+                                            decoration: BoxDecoration(
+                                              color: barColor,
+                                              borderRadius:
+                                              BorderRadius.circular(7),
+                                            ),
+                                          ),
+                                        IgnorePointer(
+                                          child: Opacity(
+                                            opacity: 0,
+                                            child: BarChart(
+                                              BarChartData(
+                                                maxY: maxViews.toDouble(),
+                                                barGroups: [
+                                                  BarChartGroupData(
+                                                    x: index,
+                                                    barRods: [
+                                                      BarChartRodData(
+                                                        toY: item.viewCount
+                                                            .toDouble(),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
                               ),
-                              leftTitles: const AxisTitles(
-                                  sideTitles: SideTitles(showTitles: false)),
-                              topTitles: const AxisTitles(
-                                  sideTitles: SideTitles(showTitles: false)),
-                              rightTitles: const AxisTitles(
-                                  sideTitles: SideTitles(showTitles: false)),
-                            ),
-                            gridData: const FlGridData(show: false),
-                            borderData: FlBorderData(show: false),
+                            ],
                           ),
-                        ),
-                      ),
+                        );
+                      }),
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
-
-              // Bảng xếp hạng chi tiết
-              const Text(
-                '🏆 Chi tiết xếp hạng lượt xem',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 10),
-              ...top5.asMap().entries.map((entry) {
-                final rank = entry.key + 1;
-                final r = entry.value;
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.divider),
-                  ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 15,
-                        backgroundColor: rank == 1
-                            ? AppColors.accent.withOpacity(0.2)
-                            : AppColors.primary.withOpacity(0.12),
-                        child: Text(
-                          '#$rank',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: rank == 1
-                                ? const Color(0xFFB45309)
-                                : AppColors.primary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              r.name,
-                              style:
-                              const TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            Text(
-                              '${r.featuredDishes.length} món • ⭐ ${r.rating.toStringAsFixed(1)}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        '${r.viewCount} lượt xem',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }),
             ],
           );
         },

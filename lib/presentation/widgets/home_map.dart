@@ -44,7 +44,9 @@ String _categoryEmoji(String category) {
 }
 
 class HomeMap extends ConsumerStatefulWidget {
-  const HomeMap({super.key});
+  final bool isExpanded;
+
+  const HomeMap({super.key, this.isExpanded = false});
 
   @override
   ConsumerState<HomeMap> createState() => _HomeMapState();
@@ -192,14 +194,13 @@ class _HomeMapState extends ConsumerState<HomeMap>
         FlutterMap(
           mapController: _map,
           options: MapOptions(
-            initialCenter: me,
-            initialZoom: 15,
+            initialCenter: _center ?? me,
+            initialZoom: _zoom,
             minZoom: 4,
             maxZoom: 18,
             onMapReady: () {
               _mapReady = true;
-              _center = me;
-              _zoom = 15;
+              _center ??= me;
             },
             onPositionChanged: (position, hasGesture) {
               if (position.center != null) _center = position.center;
@@ -252,13 +253,30 @@ class _HomeMapState extends ConsumerState<HomeMap>
           ),
         ),
 
-        // Nút điều khiển bản đồ
+        // Nút điều khiển bản đồ (nút phóng to/thu nhỏ nằm ngay trên dấu '+')
         Positioned(
           right: 12,
           bottom: 12,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              _MapButton(
+                icon: widget.isExpanded
+                    ? Icons.fullscreen_exit_rounded
+                    : Icons.fullscreen_rounded,
+                onTap: () {
+                  if (widget.isExpanded) {
+                    Navigator.of(context).pop();
+                  } else {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const _ExpandedMapScreen(),
+                      ),
+                    );
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
               _MapButton(
                 icon: Icons.add_rounded,
                 onTap: () => _flyTo(
@@ -318,6 +336,19 @@ class _HomeMapState extends ConsumerState<HomeMap>
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ExpandedMapScreen extends StatelessWidget {
+  const _ExpandedMapScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: SafeArea(
+        child: HomeMap(isExpanded: true),
+      ),
     );
   }
 }

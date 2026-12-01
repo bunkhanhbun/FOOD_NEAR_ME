@@ -1,8 +1,10 @@
 import json
+import math
 import time
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from typing import Literal
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -25,10 +27,13 @@ RATE_WINDOW = 3600        # ... per hour (protects the shared free quota)
 HEDGE_AFTER = 4.0      # seconds: if Gemini has not answered yet, send a 2nd identical request
 TOTAL_TIMEOUT = 25.0   # give up after this many seconds
 HTTP_TIMEOUT = 30.0    # lets abandoned requests end on their own
+OSRM_TIMEOUT = 1.5     # per-request timeout so real road distance stays fast
 
 _recent = {}
 _pool = ThreadPoolExecutor(max_workers=8)
 _client = None
+_osrm_cache: dict[str, tuple[float, float]] = {}
+_OSRM_CACHE_TTL = 300.0
 
 
 class ChatTurn(BaseModel):
@@ -75,6 +80,74 @@ def _check_rate_limit(uid):
         raise HTTPException(status_code=429, detail="Too many messages, try again later")
     hits.append(now)
     _recent[uid] = hits
+
+
+def _osrm_key(from_lat: float, from_lng: float, to_lat: float, to_lng: float) -> str:
+    return f"{from_lat:.4f},{from_lng:.4f}>{to_lat:.5f},{to_lng:.5f}"
+
+
+def _fetch_osrm_km(from_lat: float, from_lng: float, to_lat: float, to_lng: float) -> float | None:
+    key = _osrm_key(from_lat, from_lng, to_lat, to_lng)
+    now = time.time()
+    cached = _osrm_cache.get(key)
+    if cached and (now - cached[1]) < _OSRM_CACHE_TTL:
+        return cached[0]
+
+    url = (
+        f"https://router.project-osrm.org/route/v1/driving/"
+        f"{from_lng},{from_lat};{to_lng},{to_lat}"
+    )
+    try:
+        with httpx.Client(timeout=OSRM_TIMEOUT) as http:
+            resp = http.get(url, params={"overview": "false"})
+            resp.raise_for_status()
+            data = resp.json()
+            routes = data.get("routes") or []
+            if not routes:
+                return None
+            dist_m = routes[0].get("distance")
+            if dist_m is None:
+                return None
+            km = round(float(dist_m) / 1000.0, 3)
+            _osrm_cache[key] = (km, now)
+            return km
+    except Exception:
+        return None
+
+
+def _attach_road_distances(nearby: list[dict], user_lat: float, user_lng: float) -> list[dict]:
+    """Update distance_km with real road distance from OSRM in parallel, keeping fallback on timeout."""
+    targets = []
+    for idx, r in enumerate(nearby):
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if isinstance(lat, (int, float)) and isinstance(lng, (int, float)):
+            if not (math.isnan(lat) or math.isnan(lng)):
+                targets.append((idx, float(lat), float(lng)))
+
+    if not targets:
+        return nearby
+
+    updated = [dict(r) for r in nearby]
+    futures = {
+        _pool.submit(_fetch_osrm_km, user_lat, user_lng, lat, lng): idx
+        for idx, lat, lng in targets
+    }
+
+    try:
+        for fut in as_completed(futures, timeout=OSRM_TIMEOUT + 0.4):
+            idx = futures[fut]
+            km = fut.result()
+            if km is not None:
+                updated[idx]["distance_km"] = km
+    except TimeoutError:
+        for fut, idx in futures.items():
+            if fut.done() and not fut.cancelled() and fut.exception() is None:
+                km = fut.result()
+                if km is not None:
+                    updated[idx]["distance_km"] = km
+
+    return updated
 
 
 def _flash_active(dish, now_ms):
@@ -279,6 +352,7 @@ def chat(body: ChatIn, uid: str = Depends(get_current_user)):
     nearby = recommend(
         restaurants, profile, body.lat, body.lng, CONTEXT_RADIUS_KM, CONTEXT_LIMIT
     )
+    nearby = _attach_road_distances(nearby, body.lat, body.lng)
     system_instruction = build_system_instruction(nearby, profile)
     contents = build_contents(body.history, body.message)
     t2 = time.perf_counter()
