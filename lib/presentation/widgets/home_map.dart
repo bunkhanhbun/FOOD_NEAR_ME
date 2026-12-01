@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/location_utils.dart';
 import '../../domain/entities/restaurant.dart';
+import '../providers/clock_provider.dart';
 import '../providers/location_provider.dart';
 import '../providers/map_provider.dart';
 import '../providers/restaurant_provider.dart';
@@ -155,6 +156,8 @@ class _HomeMapState extends ConsumerState<HomeMap>
 
   @override
   Widget build(BuildContext context) {
+    // Mỗi phút rebuild 1 lần để ghim/thẻ quán đổi trạng thái Mở <-> Đóng đúng giờ
+    ref.watch(liveClockProvider);
     final location = ref.watch(locationProvider);
     final mapState = ref.watch(mapProvider);
     final nearby = ref.watch(nearbyRestaurantsProvider).valueOrNull ??

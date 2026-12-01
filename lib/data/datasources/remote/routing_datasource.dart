@@ -33,6 +33,10 @@ class RoutingDataSource {
   final Map<String, RouteResult> _cache = {};
   final Map<String, Future<RouteResult>> _pending = {};
 
+  // Cache riêng cho khoảng cách (km) của các thẻ quán – nhẹ hơn route đầy đủ
+  final Map<String, double> _distCache = {};
+  final Map<String, Future<double?>> _distPending = {};
+
   static const int _maxConcurrent = 2;
   int _activeCount = 0;
   final List<Completer<void>> _waiters = [];
@@ -74,7 +78,9 @@ class RoutingDataSource {
 
     // Hai nơi cùng hỏi một đường đi cùng lúc thì chỉ gọi mạng một lần
     return _pending[key] ??= _load(key, fromLat, fromLng, toLat, toLng)
-        .whenComplete(() => _pending.remove(key));
+        .whenComplete(() {
+      _pending.remove(key);
+    });
   }
 
   Future<RouteResult> _load(
@@ -96,6 +102,73 @@ class RoutingDataSource {
     } finally {
       _releaseSlot();
     }
+  }
+
+  /// Khoảng cách đường đi thật (km) từ A tới B, dùng cho các thẻ quán ở trang chủ.
+  /// - Dùng lại kết quả nếu bản đồ đã tính tuyến này (cùng một số liệu).
+  /// - Tự thử lại tối đa 3 lần khi OSRM chậm/quá tải.
+  /// - Thất bại hẳn thì trả về null (KHÔNG trả đường chim bay như một kết quả "thật").
+  Future<double?> roadDistanceKm({
+    required double fromLat,
+    required double fromLng,
+    required double toLat,
+    required double toLng,
+  }) {
+    final key = _key(fromLat, fromLng, toLat, toLng);
+
+    final cachedRoute = _cache[key];
+    if (cachedRoute != null) return Future.value(cachedRoute.distanceKm);
+
+    final cachedDist = _distCache[key];
+    if (cachedDist != null) return Future.value(cachedDist);
+
+    return _distPending[key] ??=
+        _loadDistance(key, fromLat, fromLng, toLat, toLng)
+            .whenComplete(() {
+          _distPending.remove(key);
+        });
+  }
+
+  Future<double?> _loadDistance(
+      String key,
+      double fromLat,
+      double fromLng,
+      double toLat,
+      double toLng,
+      ) async {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      await _acquireSlot();
+      try {
+        final km = await _fetchOsrmDistance(fromLat, fromLng, toLat, toLng)
+            .timeout(const Duration(seconds: 8));
+        _distCache[key] = km;
+        return km;
+      } catch (_) {
+        // thử lại sau một nhịp ngắn
+      } finally {
+        _releaseSlot();
+      }
+      await Future<void>.delayed(Duration(milliseconds: 700 * (attempt + 1)));
+    }
+    return null;
+  }
+
+  Future<double> _fetchOsrmDistance(
+      double fromLat,
+      double fromLng,
+      double toLat,
+      double toLng,
+      ) async {
+    final res = await _dio.get(
+      'https://router.project-osrm.org/route/v1/driving/'
+          '$fromLng,$fromLat;$toLng,$toLat',
+      queryParameters: {'overview': 'false'},
+    );
+    final routes = res.data['routes'] as List?;
+    if (routes == null || routes.isEmpty) {
+      throw StateError('No OSRM route found');
+    }
+    return ((routes.first as Map)['distance'] as num).toDouble() / 1000;
   }
 
   Future<RouteResult> _fetchOsrm(

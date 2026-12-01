@@ -1,3 +1,5 @@
+import '../../core/utils/opening_hours_utils.dart';
+
 class Restaurant {
   final String id;
   final String name;
@@ -9,7 +11,8 @@ class Restaurant {
   final double rating;
   final int viewCount;
   final int favoriteCount;
-  final bool isOpen;
+  /// Cờ is_open lưu trong DB: chỉ dùng làm dự phòng khi quán chưa có giờ mở cửa hợp lệ.
+  final bool _storedIsOpen;
   final String? openingHours;
   final String? phone;
   final List<String> hashtags;
@@ -34,7 +37,7 @@ class Restaurant {
     required this.rating,
     required this.viewCount,
     required this.favoriteCount,
-    required this.isOpen,
+    required bool isOpen,
     this.openingHours,
     this.phone,
     required this.hashtags,
@@ -44,7 +47,14 @@ class Restaurant {
     this.distanceKm,
     this.isFavorited = false,
     this.description,
-  });
+  }) : _storedIsOpen = isOpen;
+
+  /// Trạng thái mở/đóng tính theo GIỜ HIỆN TẠI + khung giờ mở cửa của quán
+  /// (không còn phụ thuộc cờ is_open lưu sẵn trong DB nên luôn đúng theo thời gian thực).
+  bool get isOpen => OpeningHoursUtils.isOpenNow(
+    openingHours: openingHours,
+    fallbackIsOpen: _storedIsOpen,
+  );
 
   Restaurant copyWith({
     double? distanceKm,
@@ -63,7 +73,7 @@ class Restaurant {
         rating: rating,
         viewCount: viewCount ?? this.viewCount,
         favoriteCount: favoriteCount ?? this.favoriteCount,
-        isOpen: isOpen,
+        isOpen: _storedIsOpen,
         openingHours: openingHours,
         phone: phone,
         hashtags: hashtags,

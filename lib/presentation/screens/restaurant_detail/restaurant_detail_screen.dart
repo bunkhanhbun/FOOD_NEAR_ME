@@ -9,6 +9,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/location_utils.dart';
 import '../../../domain/entities/restaurant.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/clock_provider.dart';
 import '../../providers/location_provider.dart';
 import '../../providers/map_provider.dart';
 import '../../providers/restaurant_provider.dart';
@@ -200,7 +201,7 @@ class RestaurantDetailScreen extends ConsumerWidget {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          _StatusBadge(isOpen: restaurant.isOpen),
+                          _StatusBadge(restaurant: restaurant),
                         ],
                       ).animate().fadeIn(duration: 250.ms),
 
@@ -581,12 +582,15 @@ class RestaurantDetailScreen extends ConsumerWidget {
 
 // ── Helper Widgets ─────────────────────────────────────────
 
-class _StatusBadge extends StatelessWidget {
-  final bool isOpen;
-  const _StatusBadge({required this.isOpen});
+class _StatusBadge extends ConsumerWidget {
+  final Restaurant restaurant;
+  const _StatusBadge({required this.restaurant});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Đồng hồ thời gian thực: tự đổi Đang mở <-> Đã đóng đúng giờ
+    ref.watch(liveClockProvider);
+    final isOpen = restaurant.isOpen;
     final color = isOpen ? AppColors.success : AppColors.error;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

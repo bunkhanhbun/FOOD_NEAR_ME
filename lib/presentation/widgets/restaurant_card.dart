@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,60 +7,79 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/location_utils.dart';
 import '../../../domain/entities/restaurant.dart';
 import 'package:food_near_me/presentation/providers/auth_provider.dart';
+import 'package:food_near_me/presentation/providers/clock_provider.dart';
 import 'package:food_near_me/presentation/providers/location_provider.dart';
 import 'package:food_near_me/presentation/providers/map_provider.dart';
 import 'package:food_near_me/presentation/providers/restaurant_provider.dart';
 
-/// Tính khoảng cách đường đi thực tế (OSRM) dùng chung tọa độ gốc với bản đồ.
+/// Gốc tọa độ dùng chung cho các thẻ: làm tròn 4 chữ số (~11m) để GPS nhích nhẹ
+/// không làm tính lại hàng loạt, và cùng khóa cache với đường đi trên bản đồ.
+final _cardOriginProvider = Provider<({double lat, double lng})?>((ref) {
+  return ref.watch(locationProvider.select((l) => l.hasLocation
+      ? (
+  lat: double.parse(l.lat!.toStringAsFixed(4)),
+  lng: double.parse(l.lng!.toStringAsFixed(4)),
+  )
+      : null));
+});
+
+/// Khoảng cách ĐƯỜNG ĐI THẬT (OSRM) từ vị trí hiện tại tới quán.
+/// - Có vị trí là tự tính ngay khi vào app, không cần bấm nút "vị trí của tôi".
+/// - Chỉ nhận kết quả thật; nếu OSRM lỗi thì trả null và tự thử lại sau 10 giây
+///   (trước đây kết quả chim bay bị coi là "đường thật" rồi bị lưu luôn).
 final cardRoadDistanceProvider =
 FutureProvider.family<double?, ({String id, double toLat, double toLng})>(
       (ref, target) async {
-    final loc = ref.watch(locationProvider);
-    if (!loc.hasLocation) return null;
+    final origin = ref.watch(_cardOriginProvider);
+    if (origin == null) return null;
 
-    ref.keepAlive();
-
-    final route = await ref.read(routingDataSourceProvider).route(
-      fromLat: loc.lat!,
-      fromLng: loc.lng!,
+    final loc = ref.read(locationProvider);
+    final km = await ref.read(routingDataSourceProvider).roadDistanceKm(
+      fromLat: loc.lat ?? origin.lat,
+      fromLng: loc.lng ?? origin.lng,
       toLat: target.toLat,
       toLng: target.toLng,
     );
-    return route.distanceKm;
+
+    if (km == null) {
+      final timer = Timer(const Duration(seconds: 10), ref.invalidateSelf);
+      ref.onDispose(timer.cancel);
+    }
+    return km;
   },
 );
 
 String _resolveRestaurantDistance(WidgetRef ref, Restaurant restaurant) {
-  final mapState = ref.watch(mapProvider);
-  if (mapState.selectedRestaurant?.id == restaurant.id &&
-      mapState.routeDistanceKm != null) {
-    return LocationUtils.formatDistance(mapState.routeDistanceKm!);
+  // Quán đang được chọn trên bản đồ: dùng đúng số của tuyến đang vẽ
+  final selectedRouteKm = ref.watch(mapProvider.select((s) =>
+  s.selectedRestaurant?.id == restaurant.id ? s.routeDistanceKm : null));
+  if (selectedRouteKm != null) {
+    return LocationUtils.formatDistance(selectedRouteKm);
   }
 
   final location = ref.watch(locationProvider);
-  final roadAsync = location.hasLocation
-      ? ref.watch(cardRoadDistanceProvider((
+  if (!location.hasLocation) {
+    return restaurant.distanceKm != null
+        ? LocationUtils.formatDistance(restaurant.distanceKm!)
+        : '--';
+  }
+
+  final road = ref.watch(cardRoadDistanceProvider((
   id: restaurant.id,
   toLat: restaurant.lat,
   toLng: restaurant.lng,
-  )))
-      : null;
+  )));
 
-  final roadKm = roadAsync?.valueOrNull;
-  if (roadKm != null) {
-    return LocationUtils.formatDistance(roadKm);
-  }
+  final roadKm = road.valueOrNull;
+  if (roadKm != null) return LocationUtils.formatDistance(roadKm);
 
-  final fallbackKm = location.hasLocation
-      ? LocationUtils.calculateDistance(
-    location.lat!,
-    location.lng!,
-    restaurant.lat,
-    restaurant.lng,
-  )
-      : restaurant.distanceKm;
+  // Lần tải đầu tiên: chưa hiện số chim bay để tránh nhảy số
+  if (road.isLoading && !road.hasValue) return '...';
 
-  return fallbackKm != null ? LocationUtils.formatDistance(fallbackKm) : '--';
+  // OSRM tạm thời không phản hồi: hiện số ước tính (có dấu ~) và tự thử lại ngầm
+  final approxKm = LocationUtils.calculateDistance(
+      location.lat!, location.lng!, restaurant.lat, restaurant.lng);
+  return '~${LocationUtils.formatDistance(approxKm)}';
 }
 
 class RestaurantCard extends ConsumerWidget {
@@ -76,6 +96,8 @@ class RestaurantCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Mỗi phút rebuild 1 lần để nhãn Mở cửa/Đóng tự đổi đúng giờ
+    ref.watch(liveClockProvider);
     final favoriteIds = ref.watch(favoriteRestaurantIdsProvider);
     final isFav = favoriteIds.contains(restaurant.id);
     final distanceText = _resolveRestaurantDistance(ref, restaurant);
