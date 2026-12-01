@@ -12,7 +12,12 @@
           "package_name": "com.example.doancoso3"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "155363306437-epd3s79hnh4qp46s8cttevm02crkqr57.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDuSEfmFuiAP03U_s6Jha_v1CkZEKMu73E"
@@ -20,7 +25,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "155363306437-epd3s79hnh4qp46s8cttevm02crkqr57.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "155363306437-4muqv88quckqh5bv4o7qkd5ejve4msta.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.doancoso3"
+              }
+            }
+          ]
         }
       }
     },
@@ -31,7 +48,20 @@
           "package_name": "com.example.food_near_me"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "155363306437-q80im82nf8r0pdd9bulgqe2pp6av55bi.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.food_near_me",
+            "certificate_hash": "f1d7441ebbe256ec6badd117ddd69cf14f765d2c"
+          }
+        },
+        {
+          "client_id": "155363306437-epd3s79hnh4qp46s8cttevm02crkqr57.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDuSEfmFuiAP03U_s6Jha_v1CkZEKMu73E"
@@ -39,7 +69,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "155363306437-epd3s79hnh4qp46s8cttevm02crkqr57.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "155363306437-4muqv88quckqh5bv4o7qkd5ejve4msta.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.doancoso3"
+              }
+            }
+          ]
         }
       }
     }
