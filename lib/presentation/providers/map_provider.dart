@@ -1,8 +1,9 @@
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/utils/location_utils.dart';
+import '../../data/datasources/remote/routing_datasource.dart';
 import '../../domain/entities/restaurant.dart';
+import 'location_provider.dart';
 
 class MapState {
   final Restaurant? selectedRestaurant;
@@ -40,20 +41,10 @@ class MapState {
       );
 }
 
-class _Route {
-  final List<LatLng> points;
-  final double distanceKm;
-  final int minutes;
-  const _Route(this.points, this.distanceKm, this.minutes);
-}
-
 class MapNotifier extends StateNotifier<MapState> {
-  MapNotifier() : super(const MapState());
+  final RoutingDataSource _routing;
 
-  final _dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 8),
-    receiveTimeout: const Duration(seconds: 10),
-  ));
+  MapNotifier(this._routing) : super(const MapState());
 
   void selectRestaurant(Restaurant restaurant) {
     state = state.copyWith(selectedRestaurant: restaurant, clearRoute: true);
@@ -76,63 +67,66 @@ class MapNotifier extends StateNotifier<MapState> {
     final targetId = state.selectedRestaurant?.id;
     state = state.copyWith(isLoadingRoute: true, clearRoute: true);
 
-    _Route route;
     try {
-      route = await _fetchOsrm(fromLat, fromLng, toLat, toLng);
+      final route = await _routing.route(
+        fromLat: fromLat,
+        fromLng: fromLng,
+        toLat: toLat,
+        toLng: toLng,
+      );
+
+      if (state.selectedRestaurant?.id != targetId) return;
+
+      state = state.copyWith(
+        routePoints: route.points,
+        routeDistanceKm: route.distanceKm,
+        routeMinutes: route.minutes,
+        isLoadingRoute: false,
+      );
     } catch (_) {
-      // OSRM lỗi hoặc không có mạng: vẽ đường thẳng để tính năng không hỏng
-      route = _straightLine(fromLat, fromLng, toLat, toLng);
+      if (state.selectedRestaurant?.id != targetId) return;
+      final km =
+      LocationUtils.calculateDistance(fromLat, fromLng, toLat, toLng);
+      state = state.copyWith(
+        routePoints: [LatLng(fromLat, fromLng), LatLng(toLat, toLng)],
+        routeDistanceKm: km,
+        routeMinutes: LocationUtils.estimateDrivingMinutes(km),
+        isLoadingRoute: false,
+      );
     }
-
-    // Người dùng đã chọn quán khác (hoặc bỏ chọn) trong lúc chờ -> bỏ kết quả cũ
-    if (state.selectedRestaurant?.id != targetId) return;
-
-    state = state.copyWith(
-      routePoints: route.points,
-      routeDistanceKm: route.distanceKm,
-      routeMinutes: route.minutes,
-      isLoadingRoute: false,
-    );
-  }
-
-  Future<_Route> _fetchOsrm(
-      double fromLat,
-      double fromLng,
-      double toLat,
-      double toLng,
-      ) async {
-    final res = await _dio.get(
-      'https://router.project-osrm.org/route/v1/driving/'
-          '$fromLng,$fromLat;$toLng,$toLat',
-      queryParameters: {'overview': 'full', 'geometries': 'geojson'},
-    );
-    final route = (res.data['routes'] as List).first as Map;
-    final coords = route['geometry']['coordinates'] as List;
-    final points = coords
-        .map((c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))
-        .toList();
-    return _Route(
-      points,
-      (route['distance'] as num).toDouble() / 1000,
-      ((route['duration'] as num).toDouble() / 60).ceil(),
-    );
-  }
-
-  _Route _straightLine(
-      double fromLat,
-      double fromLng,
-      double toLat,
-      double toLng,
-      ) {
-    final km = LocationUtils.calculateDistance(fromLat, fromLng, toLat, toLng);
-    return _Route(
-      [LatLng(fromLat, fromLng), LatLng(toLat, toLng)],
-      km,
-      LocationUtils.estimateDrivingMinutes(km),
-    );
   }
 }
 
+final routingDataSourceProvider =
+Provider<RoutingDataSource>((_) => RoutingDataSource());
+
 final mapProvider = StateNotifierProvider<MapNotifier, MapState>(
-      (_) => MapNotifier(),
+      (ref) => MapNotifier(ref.read(routingDataSourceProvider)),
+);
+
+final _stableOriginProvider = Provider<({double lat, double lng})?>((ref) {
+  final loc = ref.watch(locationProvider);
+  if (!loc.hasLocation) return null;
+  return (
+  lat: double.parse(loc.lat!.toStringAsFixed(4)),
+  lng: double.parse(loc.lng!.toStringAsFixed(4)),
+  );
+});
+
+/// Nguồn khoảng cách đường đi thật duy nhất từ vị trí hiện tại tới đích.
+final routeToProvider =
+FutureProvider.family<RouteResult, ({double toLat, double toLng})>(
+      (ref, dest) async {
+    final origin = ref.watch(_stableOriginProvider);
+    if (origin == null) throw StateError('Chưa có vị trí hiện tại');
+
+    ref.keepAlive();
+
+    return ref.read(routingDataSourceProvider).route(
+      fromLat: origin.lat,
+      fromLng: origin.lng,
+      toLat: dest.toLat,
+      toLng: dest.toLng,
+    );
+  },
 );

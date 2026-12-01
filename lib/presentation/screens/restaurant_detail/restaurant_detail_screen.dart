@@ -10,7 +10,9 @@ import '../../../core/utils/location_utils.dart';
 import '../../../domain/entities/restaurant.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
+import '../../providers/map_provider.dart';
 import '../../providers/restaurant_provider.dart';
+import '../../widgets/restaurant_card.dart';
 import 'restaurant_menu_screen.dart';
 
 typedef ReviewMap = Map<String, dynamic>;
@@ -23,6 +25,7 @@ class RestaurantDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final restaurantAsync = ref.watch(restaurantDetailProvider(restaurantId));
     final location = ref.watch(locationProvider);
+    final mapState = ref.watch(mapProvider);
 
     return restaurantAsync.when(
       loading: () => const Scaffold(
@@ -43,15 +46,30 @@ class RestaurantDetailScreen extends ConsumerWidget {
         // Ghi nhận lượt xem (1 lần cho mỗi quán)
         ref.watch(restaurantViewTrackerProvider(restaurantId));
 
-        final distanceText = location.hasLocation
-            ? LocationUtils.formatDistance(
-          LocationUtils.calculateDistance(
-            location.lat!,
-            location.lng!,
-            restaurant.lat,
-            restaurant.lng,
-          ),
-        )
+        final roadAsync = location.hasLocation
+            ? ref.watch(cardRoadDistanceProvider((
+        id: restaurant.id,
+        toLat: restaurant.lat,
+        toLng: restaurant.lng,
+        )))
+            : null;
+
+        final double? resolvedKm =
+        (mapState.selectedRestaurant?.id == restaurant.id &&
+            mapState.routeDistanceKm != null)
+            ? mapState.routeDistanceKm
+            : (roadAsync?.valueOrNull ??
+            (location.hasLocation
+                ? LocationUtils.calculateDistance(
+              location.lat!,
+              location.lng!,
+              restaurant.lat,
+              restaurant.lng,
+            )
+                : restaurant.distanceKm));
+
+        final distanceText = resolvedKm != null
+            ? LocationUtils.formatDistance(resolvedKm)
             : '--';
 
         final flashDishes = restaurant.featuredDishes

@@ -6,7 +6,61 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/location_utils.dart';
 import '../../../domain/entities/restaurant.dart';
 import 'package:food_near_me/presentation/providers/auth_provider.dart';
+import 'package:food_near_me/presentation/providers/location_provider.dart';
+import 'package:food_near_me/presentation/providers/map_provider.dart';
 import 'package:food_near_me/presentation/providers/restaurant_provider.dart';
+
+/// Tính khoảng cách đường đi thực tế (OSRM) dùng chung tọa độ gốc với bản đồ.
+final cardRoadDistanceProvider =
+FutureProvider.family<double?, ({String id, double toLat, double toLng})>(
+      (ref, target) async {
+    final loc = ref.watch(locationProvider);
+    if (!loc.hasLocation) return null;
+
+    ref.keepAlive();
+
+    final route = await ref.read(routingDataSourceProvider).route(
+      fromLat: loc.lat!,
+      fromLng: loc.lng!,
+      toLat: target.toLat,
+      toLng: target.toLng,
+    );
+    return route.distanceKm;
+  },
+);
+
+String _resolveRestaurantDistance(WidgetRef ref, Restaurant restaurant) {
+  final mapState = ref.watch(mapProvider);
+  if (mapState.selectedRestaurant?.id == restaurant.id &&
+      mapState.routeDistanceKm != null) {
+    return LocationUtils.formatDistance(mapState.routeDistanceKm!);
+  }
+
+  final location = ref.watch(locationProvider);
+  final roadAsync = location.hasLocation
+      ? ref.watch(cardRoadDistanceProvider((
+  id: restaurant.id,
+  toLat: restaurant.lat,
+  toLng: restaurant.lng,
+  )))
+      : null;
+
+  final roadKm = roadAsync?.valueOrNull;
+  if (roadKm != null) {
+    return LocationUtils.formatDistance(roadKm);
+  }
+
+  final fallbackKm = location.hasLocation
+      ? LocationUtils.calculateDistance(
+    location.lat!,
+    location.lng!,
+    restaurant.lat,
+    restaurant.lng,
+  )
+      : restaurant.distanceKm;
+
+  return fallbackKm != null ? LocationUtils.formatDistance(fallbackKm) : '--';
+}
 
 class RestaurantCard extends ConsumerWidget {
   final Restaurant restaurant;
@@ -24,12 +78,16 @@ class RestaurantCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final favoriteIds = ref.watch(favoriteRestaurantIdsProvider);
     final isFav = favoriteIds.contains(restaurant.id);
+    final distanceText = _resolveRestaurantDistance(ref, restaurant);
 
-    if (!isHorizontal) return _VerticalCard(
-      restaurant: restaurant,
-      isFav: isFav,
-      showTrending: showTrending,
-    );
+    if (!isHorizontal) {
+      return _VerticalCard(
+        restaurant: restaurant,
+        isFav: isFav,
+        showTrending: showTrending,
+        distanceText: distanceText,
+      );
+    }
 
     return GestureDetector(
       onTap: () => context.push('/restaurant/${restaurant.id}'),
@@ -51,8 +109,8 @@ class RestaurantCard extends ConsumerWidget {
           children: [
             // Image
             ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(16)),
+              borderRadius:
+              const BorderRadius.vertical(top: Radius.circular(16)),
               child: Stack(
                 children: [
                   restaurant.imageUrl != null
@@ -66,10 +124,8 @@ class RestaurantCard extends ConsumerWidget {
                     width: 200,
                     height: 120,
                     color: AppColors.surfaceVariant,
-                    child: const Icon(
-                        Icons.restaurant_rounded,
-                        size: 40,
-                        color: AppColors.textHint),
+                    child: const Icon(Icons.restaurant_rounded,
+                        size: 40, color: AppColors.textHint),
                   ),
 
                   // Open/Close badge
@@ -100,8 +156,7 @@ class RestaurantCard extends ConsumerWidget {
                     const Positioned(
                       top: 8,
                       right: 8,
-                      child: Text('🔥',
-                          style: TextStyle(fontSize: 20)),
+                      child: Text('🔥', style: TextStyle(fontSize: 20)),
                     ),
 
                   // Favorite button
@@ -112,8 +167,7 @@ class RestaurantCard extends ConsumerWidget {
                       onTap: () {
                         ref
                             .read(userRepositoryProvider)
-                            .toggleFavoriteRestaurant(
-                            restaurant.id, !isFav);
+                            .toggleFavoriteRestaurant(restaurant.id, !isFav);
                         ref
                             .read(restaurantRepositoryProvider)
                             .trackEvent(restaurant.id,
@@ -135,9 +189,7 @@ class RestaurantCard extends ConsumerWidget {
                           isFav
                               ? Icons.favorite_rounded
                               : Icons.favorite_border_rounded,
-                          color: isFav
-                              ? AppColors.error
-                              : AppColors.textHint,
+                          color: isFav ? AppColors.error : AppColors.textHint,
                           size: 16,
                         ),
                       ),
@@ -155,8 +207,7 @@ class RestaurantCard extends ConsumerWidget {
                 children: [
                   Text(restaurant.name,
                       style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14),
+                          fontWeight: FontWeight.w700, fontSize: 14),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 4),
@@ -171,13 +222,9 @@ class RestaurantCard extends ConsumerWidget {
                       const Icon(Icons.location_on_rounded,
                           color: AppColors.textHint, size: 13),
                       Text(
-                        restaurant.distanceKm != null
-                            ? LocationUtils.formatDistance(
-                            restaurant.distanceKm!)
-                            : '--',
+                        distanceText,
                         style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textSecondary),
+                            fontSize: 11, color: AppColors.textSecondary),
                       ),
                     ],
                   ),
@@ -186,8 +233,7 @@ class RestaurantCard extends ConsumerWidget {
                     Text(
                       restaurant.hashtags.take(2).join(' '),
                       style: const TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 11),
+                          color: AppColors.primary, fontSize: 11),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -206,11 +252,13 @@ class _VerticalCard extends StatelessWidget {
   final Restaurant restaurant;
   final bool isFav;
   final bool showTrending;
+  final String distanceText;
 
   const _VerticalCard({
     required this.restaurant,
     required this.isFav,
     required this.showTrending,
+    required this.distanceText,
   });
 
   @override
@@ -254,13 +302,11 @@ class _VerticalCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(restaurant.name,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700)),
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(restaurant.address,
                       style: const TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 12),
+                          color: AppColors.textSecondary, fontSize: 12),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 6),
@@ -269,8 +315,16 @@ class _VerticalCard extends StatelessWidget {
                       const Icon(Icons.star_rounded,
                           color: AppColors.accent, size: 14),
                       Text(restaurant.rating.toStringAsFixed(1),
-                          style:
-                          const TextStyle(fontSize: 12)),
+                          style: const TextStyle(fontSize: 12)),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.location_on_rounded,
+                          color: AppColors.textHint, size: 13),
+                      const SizedBox(width: 2),
+                      Text(
+                        distanceText,
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.textSecondary),
+                      ),
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
