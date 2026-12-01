@@ -1,12 +1,12 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../providers/auth_provider.dart';
-import 'package:flutter/foundation.dart';
 import '../../../data/models/user_model.dart';
 import '../../../domain/entities/user.dart';
+import '../../providers/auth_provider.dart';
+import 'notifications_screen.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -14,7 +14,7 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final firebaseUser = ref.watch(currentFirebaseUserProvider);
-    final userAsync   = ref.watch(currentUserProvider);
+    final userAsync = ref.watch(currentUserProvider);
 
     // ── Chưa đăng nhập ────────────────────────────
     if (firebaseUser == null) {
@@ -28,8 +28,7 @@ class ProfileScreen extends ConsumerWidget {
                   size: 64, color: AppColors.textHint),
               const SizedBox(height: 16),
               const Text('Chưa đăng nhập',
-                  style: TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w700)),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               ElevatedButton(
                 onPressed: () => context.go('/auth'),
@@ -49,7 +48,7 @@ class ProfileScreen extends ConsumerWidget {
     }
 
     // ── User chưa có document Firestore ────────────
-    if (userAsync.valueOrNull == null && firebaseUser != null) {
+    if (userAsync.valueOrNull == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final newUser = AppUserModel(
           id: firebaseUser.uid,
@@ -64,27 +63,16 @@ class ProfileScreen extends ConsumerWidget {
           createdAt: DateTime.now(),
         );
 
-        await ref
-            .read(firebaseDataSourceProvider)
-            .createUser(newUser);
-
-        debugPrint(
-            '✅ Tự tạo document cho user: ${firebaseUser.uid}');
+        await ref.read(firebaseDataSourceProvider).createUser(newUser);
       });
 
       return const Scaffold(
-        body: Center(
-          child: CircularProgressIndicator(),
-        ),
+        body: Center(child: CircularProgressIndicator()),
       );
     }
 
     // ── Đã load user thành công ────────────────────
     final user = userAsync.value!;
-
-    // Debug
-    debugPrint('👤 User: ${user.displayName} | Role: ${user.role}');
-    debugPrint('🔑 isAdmin: ${user.isAdmin}');
 
     return Scaffold(
       appBar: AppBar(title: const Text('Cá nhân')),
@@ -113,15 +101,11 @@ class ProfileScreen extends ConsumerWidget {
                     style: const TextStyle(
                         fontSize: 20, fontWeight: FontWeight.w700)),
                 Text(user.email,
-                    style:
-                    const TextStyle(color: AppColors.textSecondary)),
+                    style: const TextStyle(color: AppColors.textSecondary)),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
-                  onPressed: () => _showEditNameDialog(
-                    context,
-                    ref,
-                    user.displayName,
-                  ),
+                  onPressed: () =>
+                      _showEditNameDialog(context, ref, user.displayName),
                   icon: const Icon(Icons.edit_rounded, size: 18),
                   label: const Text('Sửa tên'),
                 ),
@@ -129,8 +113,8 @@ class ProfileScreen extends ConsumerWidget {
 
                 // Role badge
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 4),
+                  padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   decoration: BoxDecoration(
                     color: user.isAdmin
                         ? AppColors.primary.withOpacity(0.1)
@@ -162,15 +146,14 @@ class ProfileScreen extends ConsumerWidget {
               decoration: BoxDecoration(
                 color: AppColors.primary.withOpacity(0.05),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                    color: AppColors.primary.withOpacity(0.2)),
+                border: Border.all(color: AppColors.primary.withOpacity(0.2)),
               ),
               child: ListTile(
                 leading: const Icon(Icons.dashboard_rounded,
                     color: AppColors.primary),
                 title: const Text('Admin Dashboard',
                     style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: const Text('Quản lý quán ăn & người dùng'),
+                subtitle: const Text('Thống kê & quản lý quán ăn'),
                 trailing: const Icon(Icons.arrow_forward_ios_rounded,
                     size: 16, color: AppColors.primary),
                 onTap: () => context.push('/admin'),
@@ -185,21 +168,32 @@ class ProfileScreen extends ConsumerWidget {
             color: AppColors.error,
             title: 'Quán yêu thích',
             subtitle: '${user.favoriteRestaurantIds.length} quán',
-            // ✅ Thêm navigation
             onTap: () => context.push('/favorites'),
           ),
-          _MenuItem(
-            icon: Icons.location_on_rounded,
-            color: AppColors.secondary,
-            title: 'Địa chỉ đã lưu',
-            subtitle: '${user.savedAddresses.length} địa chỉ',
-            onTap: () {},
-          ),
-          _MenuItem(
-            icon: Icons.notifications_outlined,
-            color: AppColors.accent,
-            title: 'Thông báo',
-            onTap: () {},
+          StreamBuilder(
+            stream: FirebaseFirestore.instance
+                .collection('notifications')
+                .snapshots(),
+            builder: (context, snapshot) {
+              final count = snapshot.data?.docs.length ?? 0;
+              return _MenuItem(
+                icon: Icons.notifications_active_rounded,
+                color: AppColors.accent,
+                title: 'Thông báo',
+                subtitle: count > 0
+                    ? '$count thông báo mới'
+                    : (user.isAdmin
+                    ? 'Gửi thông báo tới người dùng'
+                    : 'Xem ưu đãi & lịch Flash Sale'),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const NotificationsScreen(),
+                    ),
+                  );
+                },
+              );
+            },
           ),
           const Divider(height: 32),
           _MenuItem(
@@ -208,9 +202,7 @@ class ProfileScreen extends ConsumerWidget {
             title: 'Đăng xuất',
             isDestructive: true,
             onTap: () async {
-              await ref
-                  .read(authNotifierProvider.notifier)
-                  .signOut();
+              await ref.read(authNotifierProvider.notifier).signOut();
               if (context.mounted) context.go('/auth');
             },
           ),
@@ -279,10 +271,7 @@ class ProfileScreen extends ConsumerWidget {
       ),
     );
   }
-
 }
-
-// ── Helper Widget ──────────────────────────────────────────
 
 class _MenuItem extends StatelessWidget {
   final IconData icon;
@@ -322,8 +311,8 @@ class _MenuItem extends StatelessWidget {
       ),
       subtitle: subtitle != null
           ? Text(subtitle!,
-          style: const TextStyle(
-              color: AppColors.textSecondary, fontSize: 12))
+          style:
+          const TextStyle(color: AppColors.textSecondary, fontSize: 12))
           : null,
       trailing: isDestructive
           ? null

@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -18,6 +17,26 @@ class CommunityScreen extends ConsumerStatefulWidget {
 }
 
 class _CommunityScreenState extends ConsumerState<CommunityScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  bool _isSearching = false;
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _isSearching = !_isSearching;
+      if (!_isSearching) {
+        _searchController.clear();
+        _searchQuery = '';
+      }
+    });
+  }
+
   Future<void> _openCreatePostSheet() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -27,7 +46,8 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
         return _PostEditorSheet(
           title: 'Đăng bài mới',
           submitLabel: 'Đăng bài',
-          onSubmit: (content, imageUrl, imageFile) => _createPost(content, imageUrl, imageFile),
+          onSubmit: (content, imageUrl, imageFile) =>
+              _createPost(content, imageUrl, imageFile),
         );
       },
     );
@@ -48,30 +68,24 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
           submitLabel: 'Lưu thay đổi',
           initialContent: oldContent,
           initialImageUrl: oldImageUrl,
-          onSubmit: (content, imageUrl, imageFile) => _updatePost(postId, content, imageUrl, imageFile),
+          onSubmit: (content, imageUrl, imageFile) =>
+              _updatePost(postId, content, imageUrl, imageFile),
         );
       },
     );
   }
 
   Future<String> _uploadPostImage(File imageFile) async {
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? 'unknown_user';
-    final fileName = '${DateTime.now().millisecondsSinceEpoch}.jpg';
-    final ref = FirebaseStorage.instance
-        .ref()
-        .child('community_posts')
-        .child(uid)
-        .child(fileName);
-
-    await ref.putFile(
-      imageFile,
-      SettableMetadata(contentType: 'image/jpeg'),
+    final fileName = imageFile.path.split(Platform.pathSeparator).last;
+    return ref.read(apiDataSourceProvider).uploadImage(
+      imageFile.path,
+      fileName,
+      folder: 'posts',
     );
-
-    return ref.getDownloadURL();
   }
 
-  Future<bool> _createPost(String content, String imageUrl, File? imageFile) async {
+  Future<bool> _createPost(
+      String content, String imageUrl, File? imageFile) async {
     final firebaseUser = FirebaseAuth.instance.currentUser;
     final appUser = ref.read(currentUserProvider).valueOrNull;
 
@@ -81,9 +95,8 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     }
 
     try {
-      final finalImageUrl = imageFile != null
-          ? await _uploadPostImage(imageFile)
-          : imageUrl;
+      final finalImageUrl =
+      imageFile != null ? await _uploadPostImage(imageFile) : imageUrl;
 
       await FirebaseFirestore.instance.collection('posts').add({
         'userId': firebaseUser.uid,
@@ -108,11 +121,11 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     }
   }
 
-  Future<bool> _updatePost(String postId, String content, String imageUrl, File? imageFile) async {
+  Future<bool> _updatePost(
+      String postId, String content, String imageUrl, File? imageFile) async {
     try {
-      final finalImageUrl = imageFile != null
-          ? await _uploadPostImage(imageFile)
-          : imageUrl;
+      final finalImageUrl =
+      imageFile != null ? await _uploadPostImage(imageFile) : imageUrl;
 
       await FirebaseFirestore.instance.collection('posts').doc(postId).update({
         'content': content,
@@ -128,7 +141,6 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     }
   }
 
-
   Future<void> _toggleLike(String postId) async {
     final firebaseUser = FirebaseAuth.instance.currentUser;
     if (firebaseUser == null) {
@@ -139,7 +151,8 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     final uid = firebaseUser.uid;
     final likeId = '${postId}_$uid';
     final postRef = FirebaseFirestore.instance.collection('posts').doc(postId);
-    final likeRef = FirebaseFirestore.instance.collection('post_likes').doc(likeId);
+    final likeRef =
+    FirebaseFirestore.instance.collection('post_likes').doc(likeId);
 
     try {
       await FirebaseFirestore.instance.runTransaction((transaction) async {
@@ -156,9 +169,8 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
         if (likeSnap.exists) {
           transaction.delete(likeRef);
           transaction.update(postRef, {
-            'likeCount': currentLikeCount.toInt() > 0
-                ? FieldValue.increment(-1)
-                : 0,
+            'likeCount':
+            currentLikeCount.toInt() > 0 ? FieldValue.increment(-1) : 0,
           });
         } else {
           transaction.set(likeRef, {
@@ -176,8 +188,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     }
   }
 
-
-  Future<void> _openCommentsSheet(String postId) async {
+  Future<void> _openCommentsSheet(String postId, bool isAdmin) async {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -185,6 +196,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
       builder: (sheetContext) {
         return _CommentsSheet(
           postId: postId,
+          isAdmin: isAdmin,
           onAddComment: (content) => _addComment(postId, content),
           onDeleteComment: (commentId) => _deleteComment(postId, commentId),
         );
@@ -203,7 +215,8 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
 
     try {
       final postRef = FirebaseFirestore.instance.collection('posts').doc(postId);
-      final commentRef = FirebaseFirestore.instance.collection('comments').doc();
+      final commentRef =
+      FirebaseFirestore.instance.collection('comments').doc();
 
       await FirebaseFirestore.instance.runTransaction((transaction) async {
         final postSnap = await transaction.get(postRef);
@@ -236,7 +249,8 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
   Future<void> _deleteComment(String postId, String commentId) async {
     try {
       final postRef = FirebaseFirestore.instance.collection('posts').doc(postId);
-      final commentRef = FirebaseFirestore.instance.collection('comments').doc(commentId);
+      final commentRef =
+      FirebaseFirestore.instance.collection('comments').doc(commentId);
 
       await FirebaseFirestore.instance.runTransaction((transaction) async {
         final postSnap = await transaction.get(postRef);
@@ -250,9 +264,8 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
         transaction.delete(commentRef);
         if (postSnap.exists) {
           transaction.update(postRef, {
-            'commentCount': currentCount.toInt() > 0
-                ? FieldValue.increment(-1)
-                : 0,
+            'commentCount':
+            currentCount.toInt() > 0 ? FieldValue.increment(-1) : 0,
           });
         }
       });
@@ -268,7 +281,8 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Xóa bài viết?'),
-        content: const Text('Bài viết sẽ bị xóa vĩnh viễn. Bạn chắc chắn muốn xóa không?'),
+        content: const Text(
+            'Bài viết sẽ bị xóa vĩnh viễn. Bạn chắc chắn muốn xóa không?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -305,26 +319,64 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    final firebaseUser = ref.watch(currentFirebaseUserProvider);
+    final currentUid = firebaseUser?.uid;
+    final appUser = ref.watch(currentUserProvider).valueOrNull;
+    final isAdmin = (appUser?.role.name == 'admin') ||
+        (firebaseUser?.email?.toLowerCase().trim() == 'admin@foodnearme.com');
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Cộng đồng'),
+        title: _isSearching
+            ? TextField(
+          controller: _searchController,
+          autofocus: true,
+          textInputAction: TextInputAction.search,
+          onChanged: (value) {
+            setState(() => _searchQuery = value.trim().toLowerCase());
+          },
+          decoration: InputDecoration(
+            hintText: 'Tìm bài viết, món ăn, người đăng...',
+            border: InputBorder.none,
+            hintStyle: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 15,
+            ),
+            suffixIcon: _searchQuery.isNotEmpty
+                ? IconButton(
+              icon: const Icon(Icons.clear_rounded, size: 18),
+              onPressed: () {
+                _searchController.clear();
+                setState(() => _searchQuery = '');
+              },
+            )
+                : null,
+          ),
+        )
+            : const Text('Cộng đồng'),
         centerTitle: false,
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: TextButton.icon(
-              onPressed: _openCreatePostSheet,
-              icon: const Icon(Icons.edit_rounded, size: 18),
-              label: const Text('Đăng bài'),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.primary,
-                textStyle: const TextStyle(fontWeight: FontWeight.w800),
-              ),
+          IconButton(
+            tooltip: _isSearching ? 'Đóng tìm kiếm' : 'Tìm kiếm bài viết',
+            onPressed: _toggleSearch,
+            icon: Icon(
+              _isSearching ? Icons.close_rounded : Icons.search_rounded,
             ),
           ),
+          if (!_isSearching)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: TextButton.icon(
+                onPressed: _openCreatePostSheet,
+                icon: const Icon(Icons.edit_rounded, size: 18),
+                label: const Text('Đăng bài'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
@@ -333,87 +385,127 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
         onPressed: _openCreatePostSheet,
         child: const Icon(Icons.add_rounded),
       ),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      body: StreamBuilder(
         stream: FirebaseFirestore.instance
             .collection('posts')
             .orderBy('createdAt', descending: true)
             .snapshots(),
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
-            );
-          }
-
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'Không tải được bài viết.\n${snapshot.error}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.textSecondary),
-                ),
-              ),
-            );
-          }
-
-          final posts = snapshot.data?.docs ?? [];
-
-          if (posts.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Chưa có bài viết nào.\nHãy là người đầu tiên chia sẻ món ngon nhé!',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: AppColors.textSecondary,
-                    height: 1.4,
-                  ),
-                ),
-              ),
-            );
-          }
-
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
-            itemCount: posts.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
-            itemBuilder: (context, index) {
-              final doc = posts[index];
-              final data = doc.data();
-              final userId = (data['userId'] ?? '').toString();
-              final userName = (data['userName'] ?? 'Người dùng').toString();
-              final content = (data['content'] ?? '').toString();
-              final imageUrl = (data['imageUrl'] ?? '').toString();
-              final restaurantName = (data['restaurantName'] ?? '').toString();
-              final likeCount = (data['likeCount'] ?? 0) as num;
-              final commentCount = (data['commentCount'] ?? 0) as num;
-
-              return _PostCard(
-                postId: doc.id,
-                currentUid: currentUid,
-                userName: userName,
-                content: content,
-                imageUrl: imageUrl,
-                restaurantName: restaurantName,
-                likeCount: likeCount.toInt(),
-                commentCount: commentCount.toInt(),
-                isMine: currentUid != null && currentUid == userId,
-                onEdit: () => _openEditPostSheet(
-                  postId: doc.id,
-                  oldContent: content,
-                  oldImageUrl: imageUrl,
-                ),
-                onDelete: () => _deletePost(doc.id),
-                onLike: () => _toggleLike(doc.id),
-                onCommentTap: () => _openCommentsSheet(doc.id),
-              );
-            },
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
           );
-        },
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'Không tải được bài viết.\n${snapshot.error}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.textSecondary),
+              ),
+            ),
+          );
+        }
+
+        final allPosts = snapshot.data?.docs ?? [];
+        final posts = _searchQuery.isEmpty
+            ? allPosts
+            : allPosts.where((doc) {
+          final data = doc.data();
+          final content =
+          (data['content'] ?? '').toString().toLowerCase();
+          final userName =
+          (data['userName'] ?? '').toString().toLowerCase();
+          final restaurantName =
+          (data['restaurantName'] ?? '').toString().toLowerCase();
+          return content.contains(_searchQuery) ||
+              userName.contains(_searchQuery) ||
+              restaurantName.contains(_searchQuery);
+        }).toList();
+
+        if (allPosts.isEmpty) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Chưa có bài viết nào.\nHãy là người đầu tiên chia sẻ món ngon nhé!',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          );
+        }
+
+        if (posts.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.search_off_rounded,
+                      size: 48, color: AppColors.textHint),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Không tìm thấy bài viết phù hợp với "$_searchQuery"',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+          itemCount: posts.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          itemBuilder: (context, index) {
+            final doc = posts[index];
+            final data = doc.data();
+            final userId = (data['userId'] ?? '').toString();
+            final userName = (data['userName'] ?? 'Người dùng').toString();
+            final content = (data['content'] ?? '').toString();
+            final imageUrl = (data['imageUrl'] ?? '').toString();
+            final restaurantName = (data['restaurantName'] ?? '').toString();
+            final likeCount = (data['likeCount'] ?? 0) as num;
+            final commentCount = (data['commentCount'] ?? 0) as num;
+            final isMine = currentUid != null && currentUid == userId;
+
+            return _PostCard(
+              postId: doc.id,
+              currentUid: currentUid,
+              userName: userName,
+              content: content,
+              imageUrl: imageUrl,
+              restaurantName: restaurantName,
+              likeCount: likeCount.toInt(),
+              commentCount: commentCount.toInt(),
+              isMine: isMine,
+              isAdmin: isAdmin,
+              onEdit: () => _openEditPostSheet(
+                postId: doc.id,
+                oldContent: content,
+                oldImageUrl: imageUrl,
+              ),
+              onDelete: () => _deletePost(doc.id),
+              onLike: () => _toggleLike(doc.id),
+              onCommentTap: () => _openCommentsSheet(doc.id, isAdmin),
+            );
+          },
+        );
+      },
       ),
     );
   }
@@ -424,7 +516,8 @@ class _PostEditorSheet extends StatefulWidget {
   final String submitLabel;
   final String initialContent;
   final String initialImageUrl;
-  final Future<bool> Function(String content, String imageUrl, File? imageFile) onSubmit;
+  final Future<bool> Function(String content, String imageUrl, File? imageFile)
+  onSubmit;
 
   const _PostEditorSheet({
     required this.title,
@@ -536,7 +629,8 @@ class _PostEditorSheetState extends State<_PostEditorSheet> {
                     ),
                   ),
                   IconButton(
-                    onPressed: _isPosting ? null : () => Navigator.pop(context),
+                    onPressed:
+                    _isPosting ? null : () => Navigator.pop(context),
                     icon: const Icon(Icons.close_rounded),
                   ),
                 ],
@@ -647,7 +741,8 @@ class _PostEditorSheetState extends State<_PostEditorSheet> {
                     ),
                   )
                       : const Icon(Icons.send_rounded),
-                  label: Text(_isPosting ? 'Đang lưu...' : widget.submitLabel),
+                  label:
+                  Text(_isPosting ? 'Đang lưu...' : widget.submitLabel),
                 ),
               ),
             ],
@@ -668,6 +763,7 @@ class _PostCard extends StatelessWidget {
   final int likeCount;
   final int commentCount;
   final bool isMine;
+  final bool isAdmin;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final VoidCallback onLike;
@@ -683,6 +779,7 @@ class _PostCard extends StatelessWidget {
     required this.likeCount,
     required this.commentCount,
     required this.isMine,
+    required this.isAdmin,
     required this.onEdit,
     required this.onDelete,
     required this.onLike,
@@ -691,6 +788,8 @@ class _PostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final canDelete = isMine || isAdmin;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -723,31 +822,36 @@ class _PostCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (isMine)
+              if (canDelete)
                 PopupMenuButton<String>(
                   icon: const Icon(Icons.more_horiz_rounded),
                   onSelected: (value) {
                     if (value == 'edit') onEdit();
                     if (value == 'delete') onDelete();
                   },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          Icon(Icons.edit_outlined, size: 20),
-                          SizedBox(width: 8),
-                          Text('Sửa bài'),
-                        ],
+                  itemBuilder: (context) => [
+                    if (isMine)
+                      const PopupMenuItem(
+                        value: 'edit',
+                        child: Row(
+                          children: [
+                            Icon(Icons.edit_outlined, size: 20),
+                            SizedBox(width: 8),
+                            Text('Sửa bài'),
+                          ],
+                        ),
                       ),
-                    ),
                     PopupMenuItem(
                       value: 'delete',
                       child: Row(
                         children: [
-                          Icon(Icons.delete_outline, size: 20, color: Colors.red),
-                          SizedBox(width: 8),
-                          Text('Xóa bài', style: TextStyle(color: Colors.red)),
+                          const Icon(Icons.delete_outline,
+                              size: 20, color: Colors.red),
+                          const SizedBox(width: 8),
+                          Text(
+                            isMine ? 'Xóa bài' : 'Xóa bài (Admin)',
+                            style: const TextStyle(color: Colors.red),
+                          ),
                         ],
                       ),
                     ),
@@ -822,14 +926,15 @@ class _PostCard extends StatelessWidget {
   }
 }
 
-
 class _CommentsSheet extends StatefulWidget {
   final String postId;
+  final bool isAdmin;
   final Future<bool> Function(String content) onAddComment;
   final Future<void> Function(String commentId) onDeleteComment;
 
   const _CommentsSheet({
     required this.postId,
+    required this.isAdmin,
     required this.onAddComment,
     required this.onDeleteComment,
   });
@@ -929,114 +1034,123 @@ class _CommentsSheetState extends State<_CommentsSheet> {
             ),
             const SizedBox(height: 6),
             Expanded(
-              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              child: StreamBuilder(
                 stream: FirebaseFirestore.instance
                     .collection('comments')
                     .where('postId', isEqualTo: widget.postId)
                     .orderBy('createdAt', descending: true)
                     .snapshots(),
                 builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: AppColors.primary),
-                    );
-                  }
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(
+                    child:
+                    CircularProgressIndicator(color: AppColors.primary),
+                  );
+                }
 
-                  if (snapshot.hasError) {
-                    return Center(
-                      child: Text(
-                        'Không tải được bình luận.\n${snapshot.error}',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: AppColors.textSecondary),
-                      ),
-                    );
-                  }
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Text(
+                      'Không tải được bình luận.\n${snapshot.error}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppColors.textSecondary),
+                    ),
+                  );
+                }
 
-                  final comments = snapshot.data?.docs ?? [];
-                  if (comments.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'Chưa có bình luận nào.\nHãy là người đầu tiên bình luận nhé!',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppColors.textSecondary),
-                      ),
-                    );
-                  }
+                final comments = snapshot.data?.docs ?? [];
+                if (comments.isEmpty) {
+                  return const Center(
+                    child: Text(
+                      'Chưa có bình luận nào.\nHãy là người đầu tiên bình luận nhé!',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                  );
+                }
 
-                  return ListView.separated(
-                    reverse: false,
-                    itemCount: comments.length,
-                    separatorBuilder: (_, __) => const Divider(height: 18),
-                    itemBuilder: (context, index) {
-                      final doc = comments[index];
-                      final data = doc.data();
-                      final userId = (data['userId'] ?? '').toString();
-                      final userName = (data['userName'] ?? 'Người dùng').toString();
-                      final content = (data['content'] ?? '').toString();
-                      final isMine = currentUid != null && currentUid == userId;
+                return ListView.separated(
+                  reverse: false,
+                  itemCount: comments.length,
+                  separatorBuilder: (_, __) => const Divider(height: 18),
+                  itemBuilder: (context, index) {
+                    final doc = comments[index];
+                    final data = doc.data();
+                    final userId = (data['userId'] ?? '').toString();
+                    final userName =
+                    (data['userName'] ?? 'Người dùng').toString();
+                    final content = (data['content'] ?? '').toString();
+                    final isMine =
+                        currentUid != null && currentUid == userId;
+                    final canDelete = isMine || widget.isAdmin;
 
-                      return InkWell(
-                        onLongPress: isMine ? () => _confirmDeleteComment(doc.id) : null,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              CircleAvatar(
-                                radius: 16,
-                                backgroundColor: AppColors.primary.withOpacity(0.12),
-                                child: const Icon(
-                                  Icons.person,
-                                  color: AppColors.primary,
-                                  size: 18,
-                                ),
+                    return InkWell(
+                      onLongPress: canDelete
+                          ? () => _confirmDeleteComment(doc.id)
+                          : null,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            CircleAvatar(
+                              radius: 16,
+                              backgroundColor:
+                              AppColors.primary.withOpacity(0.12),
+                              child: const Icon(
+                                Icons.person,
+                                color: AppColors.primary,
+                                size: 18,
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            userName,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w800,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          userName,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                      if (canDelete)
+                                        InkWell(
+                                          onTap: () =>
+                                              _confirmDeleteComment(doc.id),
+                                          borderRadius:
+                                          BorderRadius.circular(18),
+                                          child: const Padding(
+                                            padding: EdgeInsets.all(4),
+                                            child: Icon(
+                                              Icons.delete_outline,
+                                              size: 18,
+                                              color: Colors.red,
                                             ),
                                           ),
                                         ),
-                                        if (isMine)
-                                          InkWell(
-                                            onTap: () => _confirmDeleteComment(doc.id),
-                                            borderRadius: BorderRadius.circular(18),
-                                            child: const Padding(
-                                              padding: EdgeInsets.all(4),
-                                              child: Icon(
-                                                Icons.delete_outline,
-                                                size: 18,
-                                                color: Colors.red,
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      content,
-                                      style: const TextStyle(height: 1.35),
-                                    ),
-                                  ],
-                                ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    content,
+                                    style: const TextStyle(height: 1.35),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      );
-                    },
-                  );
-                },
+                      ),
+                    );
+                  },
+                );
+              },
               ),
             ),
             const SizedBox(height: 10),
@@ -1098,7 +1212,6 @@ class _CommentsSheetState extends State<_CommentsSheet> {
   }
 }
 
-
 class _LikeButton extends StatelessWidget {
   final String postId;
   final String? currentUid;
@@ -1123,7 +1236,8 @@ class _LikeButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.favorite_border, size: 20, color: AppColors.primary),
+            const Icon(Icons.favorite_border,
+                size: 20, color: AppColors.primary),
             const SizedBox(width: 4),
             Text('$likeCount'),
           ],
@@ -1133,34 +1247,37 @@ class _LikeButton extends StatelessWidget {
 
     final likeId = '${postId}_$uid';
 
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance.collection('post_likes').doc(likeId).snapshots(),
+    return StreamBuilder(
+      stream: FirebaseFirestore.instance
+          .collection('post_likes')
+          .doc(likeId)
+          .snapshots(),
       builder: (context, snapshot) {
-        final isLiked = snapshot.data?.exists == true;
+      final isLiked = snapshot.data?.exists == true;
 
-        return InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(20),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                isLiked ? Icons.favorite : Icons.favorite_border,
-                size: 20,
-                color: AppColors.primary,
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isLiked ? Icons.favorite : Icons.favorite_border,
+              size: 20,
+              color: AppColors.primary,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              '$likeCount',
+              style: TextStyle(
+                color: isLiked ? AppColors.primary : null,
+                fontWeight: isLiked ? FontWeight.w800 : FontWeight.w500,
               ),
-              const SizedBox(width: 4),
-              Text(
-                '$likeCount',
-                style: TextStyle(
-                  color: isLiked ? AppColors.primary : null,
-                  fontWeight: isLiked ? FontWeight.w800 : FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+            ),
+          ],
+        ),
+      );
+    },
     );
   }
 }

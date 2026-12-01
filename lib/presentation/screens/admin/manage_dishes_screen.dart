@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
@@ -11,7 +10,6 @@ import '../../../domain/entities/restaurant.dart';
 import 'package:food_near_me/presentation/providers/auth_provider.dart';
 import 'package:food_near_me/presentation/providers/restaurant_provider.dart';
 
-// ✅ Dùng StreamProvider để real-time
 final dishesProvider = StreamProvider.family<Restaurant?, String>(
       (ref, restaurantId) => ref
       .read(restaurantRepositoryProvider)
@@ -28,18 +26,13 @@ class ManageDishesScreen extends ConsumerStatefulWidget {
   const ManageDishesScreen({super.key, required this.restaurantId});
 
   @override
-  ConsumerState<ManageDishesScreen> createState() =>
-      _ManageDishesScreenState();
+  ConsumerState<ManageDishesScreen> createState() => _ManageDishesScreenState();
 }
 
-class _ManageDishesScreenState
-    extends ConsumerState<ManageDishesScreen> {
-
+class _ManageDishesScreenState extends ConsumerState<ManageDishesScreen> {
   @override
   Widget build(BuildContext context) {
-    // ✅ Dùng stream thay vì future để real-time
-    final restaurantAsync =
-    ref.watch(dishesProvider(widget.restaurantId));
+    final restaurantAsync = ref.watch(dishesProvider(widget.restaurantId));
 
     return Scaffold(
       appBar: AppBar(
@@ -64,12 +57,11 @@ class _ManageDishesScreenState
                   Text('🍽️', style: TextStyle(fontSize: 48)),
                   SizedBox(height: 12),
                   Text('Chưa có món ăn nào',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w700)),
+                      style:
+                      TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                   SizedBox(height: 8),
                   Text('Nhấn + để thêm món',
-                      style:
-                      TextStyle(color: AppColors.textSecondary)),
+                      style: TextStyle(color: AppColors.textSecondary)),
                 ],
               ),
             );
@@ -84,8 +76,7 @@ class _ManageDishesScreenState
             ),
           );
         },
-        loading: () =>
-        const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Lỗi: $e')),
       ),
     );
@@ -99,8 +90,7 @@ class _ManageDishesScreenState
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) =>
-          _AddDishSheet(restaurantId: widget.restaurantId),
+      builder: (_) => _AddDishSheet(restaurantId: widget.restaurantId),
     );
   }
 }
@@ -127,8 +117,7 @@ class _DishTile extends ConsumerWidget {
         ),
         child: Row(
           children: [
-            // Ảnh món
-            if (dish.imageUrl != null)
+            if (dish.imageUrl != null && dish.imageUrl!.isNotEmpty)
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: Image.network(
@@ -136,28 +125,23 @@ class _DishTile extends ConsumerWidget {
                   width: 56,
                   height: 56,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) =>
-                      _PlaceholderDish(),
+                  errorBuilder: (_, __, ___) => _PlaceholderDish(),
                 ),
               )
             else
               _PlaceholderDish(),
-
             const SizedBox(width: 12),
-
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(dish.name,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w600)),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
                   if (dish.description?.isNotEmpty == true)
                     Text(
                       dish.description!,
                       style: const TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 12),
+                          color: AppColors.textSecondary, fontSize: 12),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -192,44 +176,33 @@ class _DishTile extends ConsumerWidget {
                 ],
               ),
             ),
-
-            // Actions
             Column(
               children: [
-                // Flash toggle
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('⚡',
-                        style: TextStyle(fontSize: 12)),
+                    const Text('⚡', style: TextStyle(fontSize: 12)),
                     Switch(
-                      // Dùng isFlashSaleActive để sale hết hạn sẽ tự hiện OFF.
-                      // Bật lại sẽ tạo hạn mới 24 giờ trong toggleFlashSale().
                       value: dish.isFlashSaleActive,
                       onChanged: (v) => ref
                           .read(restaurantRepositoryProvider)
-                          .toggleFlashSale(
-                          restaurantId, dish.id, v),
+                          .toggleFlashSale(restaurantId, dish.id, v),
                       activeColor: AppColors.flashSale,
-                      materialTapTargetSize:
-                      MaterialTapTargetSize.shrinkWrap,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                   ],
                 ),
-                // Edit + Delete
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     GestureDetector(
-                      onTap: () =>
-                          _showEditDishSheet(context, ref),
+                      onTap: () => _showEditDishSheet(context, ref),
                       child: const Icon(Icons.edit_rounded,
                           size: 18, color: AppColors.secondary),
                     ),
                     const SizedBox(width: 8),
                     GestureDetector(
-                      onTap: () =>
-                          _confirmDeleteDish(context, ref),
+                      onTap: () => _confirmDeleteDish(context, ref),
                       child: const Icon(Icons.delete_rounded,
                           size: 18, color: AppColors.error),
                     ),
@@ -260,8 +233,7 @@ class _DishTile extends ConsumerWidget {
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius:
-        BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (_) => _DishDetailSheet(dish: dish),
     );
@@ -273,11 +245,10 @@ class _DishTile extends ConsumerWidget {
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius:
-        BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => _EditDishSheet(
-          dish: dish, restaurantId: restaurantId),
+      builder: (_) =>
+          _EditDishSheet(dish: dish, restaurantId: restaurantId),
     );
   }
 
@@ -285,11 +256,9 @@ class _DishTile extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Xóa món ăn'),
-        content:
-        Text('Xóa món "${dish.name}" khỏi quán?'),
+        content: Text('Xóa món "${dish.name}" khỏi quán?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -310,8 +279,7 @@ class _DishTile extends ConsumerWidget {
                 );
               }
             },
-            style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.error),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
             child: const Text('Xóa'),
           ),
         ],
@@ -338,7 +306,8 @@ class _DishDetailSheet extends StatelessWidget {
         children: [
           Center(
             child: Container(
-              width: 40, height: 4,
+              width: 40,
+              height: 4,
               decoration: BoxDecoration(
                 color: AppColors.divider,
                 borderRadius: BorderRadius.circular(2),
@@ -346,9 +315,7 @@ class _DishDetailSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-
-          // Ảnh
-          if (dish.imageUrl != null)
+          if (dish.imageUrl != null && dish.imageUrl!.isNotEmpty)
             ClipRRect(
               borderRadius: BorderRadius.circular(16),
               child: Image.network(
@@ -359,31 +326,22 @@ class _DishDetailSheet extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 16),
-
-          // Tên
           Text(dish.name,
-              style: const TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.w800)),
+              style:
+              const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
-
-          // Flash badge
           if (dish.isFlashSaleActive)
             Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 10, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: AppColors.flashSale,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Text('⚡ Flash Sale đang diễn ra!',
                   style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700)),
+                      color: Colors.white, fontWeight: FontWeight.w700)),
             ),
-
           const SizedBox(height: 12),
-
-          // Giá
           Row(
             children: [
               Text(
@@ -406,38 +364,28 @@ class _DishDetailSheet extends StatelessWidget {
               ],
             ],
           ),
-
           const SizedBox(height: 12),
-
-          // Mô tả
           if (dish.description?.isNotEmpty == true) ...[
             const Text('Mô tả',
-                style: TextStyle(
-                    fontWeight: FontWeight.w700, fontSize: 16)),
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
             const SizedBox(height: 6),
             Text(dish.description!,
                 style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    height: 1.6)),
+                    color: AppColors.textSecondary, height: 1.6)),
           ],
-
           const SizedBox(height: 16),
-
-          // Rating
           Row(
             children: [
-              const Icon(Icons.star_rounded,
-                  color: AppColors.accent),
+              const Icon(Icons.star_rounded, color: AppColors.accent),
               const SizedBox(width: 6),
               Text(
                 dish.rating.toStringAsFixed(1),
-                style: const TextStyle(
-                    fontWeight: FontWeight.w700, fontSize: 16),
+                style:
+                const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
               ),
               const SizedBox(width: 6),
               Text('(${dish.reviewCount} đánh giá)',
-                  style: const TextStyle(
-                      color: AppColors.textSecondary)),
+                  style: const TextStyle(color: AppColors.textSecondary)),
             ],
           ),
         ],
@@ -450,12 +398,10 @@ class _DishDetailSheet extends StatelessWidget {
 class _EditDishSheet extends ConsumerStatefulWidget {
   final FeaturedDish dish;
   final String restaurantId;
-  const _EditDishSheet(
-      {required this.dish, required this.restaurantId});
+  const _EditDishSheet({required this.dish, required this.restaurantId});
 
   @override
-  ConsumerState<_EditDishSheet> createState() =>
-      _EditDishSheetState();
+  ConsumerState<_EditDishSheet> createState() => _EditDishSheetState();
 }
 
 class _EditDishSheetState extends ConsumerState<_EditDishSheet> {
@@ -478,8 +424,7 @@ class _EditDishSheetState extends ConsumerState<_EditDishSheet> {
     _salePriceCtrl = TextEditingController(
         text: widget.dish.salePrice?.toStringAsFixed(0) ?? '');
     _imageUrl = widget.dish.imageUrl;
-    _descCtrl = TextEditingController(
-        text: widget.dish.description ?? '');
+    _descCtrl = TextEditingController(text: widget.dish.description ?? '');
     _isFlashSale = widget.dish.isFlashSale;
   }
 
@@ -494,17 +439,15 @@ class _EditDishSheetState extends ConsumerState<_EditDishSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-          20, 20, 20,
-          MediaQuery.of(context).viewInsets.bottom + 20),
+          20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('Chỉnh sửa món ăn',
-              style: TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.w700)),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 16),
           TextField(
             controller: _nameCtrl,
@@ -517,8 +460,7 @@ class _EditDishSheetState extends ConsumerState<_EditDishSheet> {
                 child: TextField(
                   controller: _priceCtrl,
                   keyboardType: TextInputType.number,
-                  decoration:
-                  const InputDecoration(labelText: 'Giá gốc'),
+                  decoration: const InputDecoration(labelText: 'Giá gốc'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -526,8 +468,7 @@ class _EditDishSheetState extends ConsumerState<_EditDishSheet> {
                 child: TextField(
                   controller: _salePriceCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                      labelText: 'Giá ưu đãi'),
+                  decoration: const InputDecoration(labelText: 'Giá ưu đãi'),
                 ),
               ),
             ],
@@ -548,8 +489,7 @@ class _EditDishSheetState extends ConsumerState<_EditDishSheet> {
           TextField(
             controller: _descCtrl,
             maxLines: 2,
-            decoration:
-            const InputDecoration(labelText: 'Mô tả món'),
+            decoration: const InputDecoration(labelText: 'Mô tả món'),
           ),
           const SizedBox(height: 10),
           SwitchListTile(
@@ -566,7 +506,8 @@ class _EditDishSheetState extends ConsumerState<_EditDishSheet> {
               onPressed: _loading ? null : _save,
               child: _loading
                   ? const SizedBox(
-                  width: 20, height: 20,
+                  width: 20,
+                  height: 20,
                   child: CircularProgressIndicator(
                       color: Colors.white, strokeWidth: 2))
                   : const Text('Lưu thay đổi'),
@@ -576,7 +517,6 @@ class _EditDishSheetState extends ConsumerState<_EditDishSheet> {
       ),
     );
   }
-
 
   Future<void> _pickDishImage() async {
     final picked = await _picker.pickImage(
@@ -588,39 +528,30 @@ class _EditDishSheetState extends ConsumerState<_EditDishSheet> {
     setState(() => _selectedImage = picked);
   }
 
-  Future<String?> _resolveDishImageUrl(String dishId) async {
+  Future<String?> _resolveDishImageUrl() async {
     if (_selectedImage == null) return _imageUrl;
-
-    final fileName = '${DateTime.now().millisecondsSinceEpoch}.jpg';
-    final ref = FirebaseStorage.instance
-        .ref()
-        .child('dish_images')
-        .child(widget.restaurantId)
-        .child(dishId)
-        .child(fileName);
-
-    await ref.putFile(
-      File(_selectedImage!.path),
-      SettableMetadata(contentType: 'image/jpeg'),
+    return ref.read(apiDataSourceProvider).uploadImage(
+      _selectedImage!.path,
+      _selectedImage!.name,
+      folder: 'dishes',
     );
-    return ref.getDownloadURL();
   }
 
   Future<void> _save() async {
     setState(() => _loading = true);
     try {
+      final uploadedImageUrl = await _resolveDishImageUrl();
       final updatedDish = FeaturedDishModel(
         id: widget.dish.id,
         name: _nameCtrl.text.trim(),
-        originalPrice: double.tryParse(_priceCtrl.text) ??
-            widget.dish.originalPrice,
+        originalPrice:
+        double.tryParse(_priceCtrl.text) ?? widget.dish.originalPrice,
         salePrice: _salePriceCtrl.text.isNotEmpty
             ? double.tryParse(_salePriceCtrl.text)
             : null,
-        imageUrl: await _resolveDishImageUrl(widget.dish.id),
-        description: _descCtrl.text.trim().isNotEmpty
-            ? _descCtrl.text.trim()
-            : null,
+        imageUrl: uploadedImageUrl,
+        description:
+        _descCtrl.text.trim().isNotEmpty ? _descCtrl.text.trim() : null,
         category: widget.dish.category,
         isFlashSale: _isFlashSale,
         flashSaleEnd: _isFlashSale
@@ -641,13 +572,19 @@ class _EditDishSheetState extends ConsumerState<_EditDishSheet> {
           ),
         );
       }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
-
 }
 
+// ── Add Dish Sheet ─────────────────────────────────────────
 class _AddDishSheet extends ConsumerStatefulWidget {
   final String restaurantId;
   const _AddDishSheet({required this.restaurantId});
@@ -657,16 +594,16 @@ class _AddDishSheet extends ConsumerStatefulWidget {
 }
 
 class _AddDishSheetState extends ConsumerState<_AddDishSheet> {
-  final _nameCtrl      = TextEditingController();
-  final _priceCtrl     = TextEditingController();
+  final _nameCtrl = TextEditingController();
+  final _priceCtrl = TextEditingController();
   final _salePriceCtrl = TextEditingController();
-  final _descCtrl  = TextEditingController();
+  final _descCtrl = TextEditingController();
   final _picker = ImagePicker();
   XFile? _selectedImage;
   String? _imageUrl;
-  bool _isFlashSale    = false;
-  bool _loading        = false;
-  String _category     = 'com';
+  bool _isFlashSale = false;
+  bool _loading = false;
+  final String _category = 'com';
 
   @override
   void dispose() {
@@ -679,18 +616,17 @@ class _AddDishSheetState extends ConsumerState<_AddDishSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-          20, 20, 20,
-          MediaQuery.of(context).viewInsets.bottom + 20),
+          20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Handle
           Center(
             child: Container(
-              width: 40, height: 4,
+              width: 40,
+              height: 4,
               decoration: BoxDecoration(
                 color: AppColors.divider,
                 borderRadius: BorderRadius.circular(2),
@@ -699,11 +635,8 @@ class _AddDishSheetState extends ConsumerState<_AddDishSheet> {
           ),
           const SizedBox(height: 16),
           const Text(AppStrings.addDish,
-              style: TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.w700)),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 16),
-
-          // Tên món
           TextField(
             controller: _nameCtrl,
             decoration: const InputDecoration(
@@ -712,16 +645,13 @@ class _AddDishSheetState extends ConsumerState<_AddDishSheet> {
             ),
           ),
           const SizedBox(height: 12),
-
-          // Giá
           Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _priceCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                      labelText: 'Giá gốc (đ)'),
+                  decoration: const InputDecoration(labelText: 'Giá gốc (đ)'),
                 ),
               ),
               const SizedBox(width: 12),
@@ -729,14 +659,13 @@ class _AddDishSheetState extends ConsumerState<_AddDishSheet> {
                 child: TextField(
                   controller: _salePriceCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                      labelText: 'Giá ưu đãi (đ)'),
+                  decoration:
+                  const InputDecoration(labelText: 'Giá ưu đãi (đ)'),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-
           _DishImagePicker(
             imageUrl: _imageUrl,
             selectedImage: _selectedImage,
@@ -748,10 +677,7 @@ class _AddDishSheetState extends ConsumerState<_AddDishSheet> {
               });
             },
           ),
-
           const SizedBox(height: 12),
-
-          // Description
           TextField(
             controller: _descCtrl,
             maxLines: 2,
@@ -760,9 +686,7 @@ class _AddDishSheetState extends ConsumerState<_AddDishSheet> {
               prefixIcon: Icon(Icons.description_outlined),
             ),
           ),
-
           const SizedBox(height: 12),
-          // Flash Sale
           SwitchListTile(
             title: const Text('⚡ Flash Sale'),
             value: _isFlashSale,
@@ -771,15 +695,14 @@ class _AddDishSheetState extends ConsumerState<_AddDishSheet> {
             contentPadding: EdgeInsets.zero,
           ),
           const SizedBox(height: 16),
-
-          // Thêm button
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
               onPressed: _loading ? null : _save,
               child: _loading
                   ? const SizedBox(
-                  width: 20, height: 20,
+                  width: 20,
+                  height: 20,
                   child: CircularProgressIndicator(
                       color: Colors.white, strokeWidth: 2))
                   : const Text('Thêm món'),
@@ -789,7 +712,6 @@ class _AddDishSheetState extends ConsumerState<_AddDishSheet> {
       ),
     );
   }
-
 
   Future<void> _pickDishImage() async {
     final picked = await _picker.pickImage(
@@ -801,22 +723,13 @@ class _AddDishSheetState extends ConsumerState<_AddDishSheet> {
     setState(() => _selectedImage = picked);
   }
 
-  Future<String?> _resolveDishImageUrl(String dishId) async {
+  Future<String?> _resolveDishImageUrl() async {
     if (_selectedImage == null) return _imageUrl;
-
-    final fileName = '${DateTime.now().millisecondsSinceEpoch}.jpg';
-    final ref = FirebaseStorage.instance
-        .ref()
-        .child('dish_images')
-        .child(widget.restaurantId)
-        .child(dishId)
-        .child(fileName);
-
-    await ref.putFile(
-      File(_selectedImage!.path),
-      SettableMetadata(contentType: 'image/jpeg'),
+    return ref.read(apiDataSourceProvider).uploadImage(
+      _selectedImage!.path,
+      _selectedImage!.name,
+      folder: 'dishes',
     );
-    return ref.getDownloadURL();
   }
 
   Future<void> _save() async {
@@ -836,6 +749,8 @@ class _AddDishSheetState extends ConsumerState<_AddDishSheet> {
     setState(() => _loading = true);
     try {
       final dishId = DateTime.now().millisecondsSinceEpoch.toString();
+      final uploadedImageUrl = await _resolveDishImageUrl();
+
       final dish = FeaturedDishModel(
         id: dishId,
         name: _nameCtrl.text.trim(),
@@ -845,13 +760,9 @@ class _AddDishSheetState extends ConsumerState<_AddDishSheet> {
             : null,
         category: _category,
         isFlashSale: _isFlashSale,
-
-        imageUrl: await _resolveDishImageUrl(dishId),
-
-        description: _descCtrl.text.trim().isNotEmpty
-            ? _descCtrl.text.trim()
-            : null,
-
+        imageUrl: uploadedImageUrl,
+        description:
+        _descCtrl.text.trim().isNotEmpty ? _descCtrl.text.trim() : null,
         flashSaleEnd: _isFlashSale
             ? DateTime.now().add(const Duration(hours: 24))
             : null,
@@ -949,7 +860,8 @@ class _DishImagePicker extends StatelessWidget {
                       color: Colors.black.withOpacity(0.55),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.close, color: Colors.white, size: 18),
+                    child:
+                    const Icon(Icons.close, color: Colors.white, size: 18),
                   ),
                 ),
               ),

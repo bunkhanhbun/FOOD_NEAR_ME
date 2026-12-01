@@ -22,8 +22,6 @@ class ApiDataSource {
     ));
   }
 
-  // Server trả về cùng tên trường với Firestore (kèm id và distance_km),
-  // nên dùng lại được RestaurantModel.fromFirestore.
   RestaurantModel _parse(dynamic json) {
     final map = Map<String, dynamic>.from(json as Map);
     final model = RestaurantModel.fromFirestore(map, map['id'] as String);
@@ -61,8 +59,8 @@ class ApiDataSource {
   }
 
   Future<List<RestaurantModel>> search(String query) async {
-    final res = await _dio.get('/restaurants/search',
-        queryParameters: {'q': query});
+    final res = await _dio
+        .get('/restaurants/search', queryParameters: {'q': query});
     return (res.data as List).map(_parse).toList();
   }
 
@@ -104,8 +102,41 @@ class ApiDataSource {
     }).toList();
   }
 
-  Future<({String reply, List<RestaurantModel> restaurants, List<ChatDish> dishes})>
-  chat({
+  Future<String> uploadReviewImage(String filePath, String fileName) async {
+    final formData = FormData.fromMap({
+      'file': await MultipartFile.fromFile(filePath, filename: fileName),
+    });
+    final res = await _dio.post(
+      '/api/uploads/review-image',
+      data: formData,
+      options: Options(receiveTimeout: const Duration(seconds: 25)),
+    );
+    return res.data['url'] as String;
+  }
+
+  Future<String> uploadImage(
+      String filePath,
+      String fileName, {
+        String folder = 'restaurants',
+      }) async {
+    final formData = FormData.fromMap({
+      'file': await MultipartFile.fromFile(filePath, filename: fileName),
+      'folder': folder,
+    });
+    final res = await _dio.post(
+      '/api/uploads/image',
+      data: formData,
+      options: Options(receiveTimeout: const Duration(seconds: 25)),
+    );
+    return res.data['url'] as String;
+  }
+
+  Future<
+      ({
+      String reply,
+      List<RestaurantModel> restaurants,
+      List<ChatDish> dishes
+      })> chat({
     required String message,
     required double lat,
     required double lng,

@@ -83,14 +83,14 @@ FutureProvider<List<FeaturedDish>>((ref) async {
 // Trước đây dùng getNearbyRestaurants(radiusKm: 5.0) nên chỉ hiện các món thuộc
 // những quán gần user; vì vậy bật nhiều món nhưng chỉ thấy khoảng 4 món.
 final flashSaleWithRestaurantProvider =
-FutureProvider<List<({FeaturedDish dish, String restaurantId, String restaurantName})>>(
-        (ref) async {
-      final restaurants = await ref
-          .read(restaurantRepositoryProvider)
-          .watchRestaurants()
-          .first;
-
-      final result = <({FeaturedDish dish, String restaurantId, String restaurantName})>[];
+StreamProvider<List<({FeaturedDish dish, String restaurantId, String restaurantName})>>(
+      (ref) {
+    return ref
+        .read(restaurantRepositoryProvider)
+        .watchRestaurants()
+        .map((restaurants) {
+      final result =
+      <({FeaturedDish dish, String restaurantId, String restaurantName})>[];
       for (final r in restaurants) {
         for (final dish in r.featuredDishes) {
           if (dish.isFlashSaleActive) {
@@ -104,13 +104,17 @@ FutureProvider<List<({FeaturedDish dish, String restaurantId, String restaurantN
       }
 
       result.sort((a, b) {
-        final aEnd = a.dish.flashSaleEnd ?? DateTime.fromMillisecondsSinceEpoch(0);
-        final bEnd = b.dish.flashSaleEnd ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final aEnd =
+            a.dish.flashSaleEnd ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bEnd =
+            b.dish.flashSaleEnd ?? DateTime.fromMillisecondsSinceEpoch(0);
         return aEnd.compareTo(bEnd);
       });
 
       return result;
     });
+  },
+);
 
 // ── Search ─────────────────────────────────────
 final searchQueryProvider = StateProvider<String>((_) => '');
@@ -167,8 +171,17 @@ StreamProvider<List<({FeaturedDish dish, String restaurantId, String restaurantN
 );
 // ── Restaurant Detail ──────────────────────────
 final restaurantDetailProvider =
-FutureProvider.family<Restaurant?, String>((ref, id) =>
-    ref.read(restaurantRepositoryProvider).getRestaurantById(id));
+StreamProvider.family<Restaurant?, String>((ref, id) async* {
+  final repo = ref.read(restaurantRepositoryProvider);
+  await for (final restaurants in repo.watchRestaurants()) {
+    final index = restaurants.indexWhere((r) => r.id == id);
+    if (index != -1) {
+      yield restaurants[index];
+    } else {
+      yield await repo.getRestaurantById(id);
+    }
+  }
+});
 
 // ── Favorites ──────────────────────────────────
 final favoriteRestaurantIdsProvider = Provider<List<String>>((ref) {

@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../core/constants/app_colors.dart';
@@ -25,15 +24,15 @@ class AddEditRestaurantScreen extends ConsumerStatefulWidget {
 
 class _AddEditRestaurantScreenState
     extends ConsumerState<AddEditRestaurantScreen> {
-  final _nameCtrl    = TextEditingController();
+  final _nameCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
-  final _phoneCtrl   = TextEditingController();
-  final _hoursCtrl   = TextEditingController();
-  final _descCtrl  = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _hoursCtrl = TextEditingController();
+  final _descCtrl = TextEditingController();
   final _picker = ImagePicker();
   XFile? _selectedImage;
   String? _imageUrl;
-  String _category   = 'com';
+  String _category = 'com';
   double? _lat;
   double? _lng;
   final List<String> _hashtags = [];
@@ -114,9 +113,8 @@ class _AddEditRestaurantScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isEdit
-            ? AppStrings.editRestaurant
-            : AppStrings.addRestaurant),
+        title: Text(
+            isEdit ? AppStrings.editRestaurant : AppStrings.addRestaurant),
       ),
       body: _initialLoading
           ? const Center(child: CircularProgressIndicator())
@@ -125,7 +123,6 @@ class _AddEditRestaurantScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Name
             TextField(
               controller: _nameCtrl,
               decoration: const InputDecoration(
@@ -133,8 +130,6 @@ class _AddEditRestaurantScreenState
                   prefixIcon: Icon(Icons.restaurant_rounded)),
             ),
             const SizedBox(height: 12),
-
-            // Address
             TextField(
               controller: _addressCtrl,
               decoration: const InputDecoration(
@@ -142,8 +137,6 @@ class _AddEditRestaurantScreenState
                   prefixIcon: Icon(Icons.location_on_rounded)),
             ),
             const SizedBox(height: 12),
-
-            // Phone
             TextField(
               controller: _phoneCtrl,
               keyboardType: TextInputType.phone,
@@ -152,7 +145,6 @@ class _AddEditRestaurantScreenState
                   prefixIcon: Icon(Icons.phone_rounded)),
             ),
             const SizedBox(height: 12),
-
             _RestaurantImagePicker(
               imageUrl: _imageUrl,
               selectedImage: _selectedImage,
@@ -165,8 +157,6 @@ class _AddEditRestaurantScreenState
               },
             ),
             const SizedBox(height: 12),
-
-            // Description
             TextField(
               controller: _descCtrl,
               maxLines: 3,
@@ -177,8 +167,6 @@ class _AddEditRestaurantScreenState
               ),
             ),
             const SizedBox(height: 12),
-
-            // Opening hours
             TextField(
               controller: _hoursCtrl,
               decoration: const InputDecoration(
@@ -186,8 +174,6 @@ class _AddEditRestaurantScreenState
                   prefixIcon: Icon(Icons.access_time_rounded)),
             ),
             const SizedBox(height: 16),
-
-            // Category
             const Text('Danh mục',
                 style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
@@ -199,8 +185,7 @@ class _AddEditRestaurantScreenState
                 return ChoiceChip(
                   label: Text(label),
                   selected: selected,
-                  onSelected: (_) =>
-                      setState(() => _category = value),
+                  onSelected: (_) => setState(() => _category = value),
                   selectedColor: AppColors.primary,
                   labelStyle: TextStyle(
                       color: selected
@@ -210,8 +195,6 @@ class _AddEditRestaurantScreenState
               }).toList(),
             ),
             const SizedBox(height: 16),
-
-            // Is Open
             SwitchListTile(
               title: const Text('Đang mở cửa'),
               value: _isOpen,
@@ -219,8 +202,6 @@ class _AddEditRestaurantScreenState
               activeColor: AppColors.primary,
             ),
             const SizedBox(height: 16),
-
-            // Hashtags
             const Text('Hashtags',
                 style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
@@ -239,7 +220,7 @@ class _AddEditRestaurantScreenState
                     final tag = _hashtagCtrl.text.trim();
                     if (tag.isNotEmpty) {
                       setState(() {
-                        _hashtags.add('#$tag');
+                        _hashtags.add(tag.startsWith('#') ? tag : '#$tag');
                         _hashtagCtrl.clear();
                       });
                     }
@@ -262,8 +243,6 @@ class _AddEditRestaurantScreenState
               ),
             ],
             const SizedBox(height: 16),
-
-            // Map to pick location
             const Text('Chọn vị trí trên bản đồ',
                 style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
@@ -286,8 +265,8 @@ class _AddEditRestaurantScreenState
                 child: FlutterMap(
                   options: MapOptions(
                     initialCenter: LatLng(
-                      _lat ?? location.lat ?? 21.0285,
-                      _lng ?? location.lng ?? 105.8542,
+                      _lat ?? location.lat ?? 15.9750,
+                      _lng ?? location.lng ?? 108.2530,
                     ),
                     initialZoom: 15,
                     onTap: (_, point) {
@@ -323,15 +302,17 @@ class _AddEditRestaurantScreenState
               ),
             ),
             const SizedBox(height: 24),
-
-            // Save Button
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: _loading ? null : _save,
                 child: _loading
-                    ? const CircularProgressIndicator(
-                    color: Colors.white)
+                    ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                      color: Colors.white, strokeWidth: 2),
+                )
                     : Text(isEdit ? 'Cập nhật' : 'Thêm quán'),
               ),
             ),
@@ -340,7 +321,6 @@ class _AddEditRestaurantScreenState
       ),
     );
   }
-
 
   Future<void> _pickRestaurantImage() async {
     final picked = await _picker.pickImage(
@@ -354,21 +334,11 @@ class _AddEditRestaurantScreenState
 
   Future<String?> _resolveRestaurantImageUrl() async {
     if (_selectedImage == null) return _imageUrl;
-
-    final restaurantId = widget.restaurantId ??
-        DateTime.now().millisecondsSinceEpoch.toString();
-    final fileName = '${DateTime.now().millisecondsSinceEpoch}.jpg';
-    final ref = FirebaseStorage.instance
-        .ref()
-        .child('restaurant_images')
-        .child(restaurantId)
-        .child(fileName);
-
-    await ref.putFile(
-      File(_selectedImage!.path),
-      SettableMetadata(contentType: 'image/jpeg'),
+    return ref.read(apiDataSourceProvider).uploadImage(
+      _selectedImage!.path,
+      _selectedImage!.name,
+      folder: 'restaurants',
     );
-    return ref.getDownloadURL();
   }
 
   Future<void> _save() async {
@@ -380,8 +350,7 @@ class _AddEditRestaurantScreenState
     }
     if (_lat == null || _lng == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Vui lòng chọn vị trí trên bản đồ')),
+        const SnackBar(content: Text('Vui lòng chọn vị trí trên bản đồ')),
       );
       return;
     }
@@ -389,6 +358,7 @@ class _AddEditRestaurantScreenState
     setState(() => _loading = true);
     try {
       final oldRestaurant = _editingRestaurant;
+      final uploadedImageUrl = await _resolveRestaurantImageUrl();
 
       final restaurant = RestaurantModel(
         id: widget.restaurantId ?? '',
@@ -401,18 +371,15 @@ class _AddEditRestaurantScreenState
         viewCount: oldRestaurant?.viewCount ?? 0,
         favoriteCount: oldRestaurant?.favoriteCount ?? 0,
         isOpen: _isOpen,
-        openingHours: _hoursCtrl.text.trim().isNotEmpty
-            ? _hoursCtrl.text.trim()
-            : null,
-        phone: _phoneCtrl.text.trim().isNotEmpty
-            ? _phoneCtrl.text.trim()
-            : null,
+        openingHours:
+        _hoursCtrl.text.trim().isNotEmpty ? _hoursCtrl.text.trim() : null,
+        phone:
+        _phoneCtrl.text.trim().isNotEmpty ? _phoneCtrl.text.trim() : null,
         hashtags: List<String>.from(_hashtags),
         featuredDishes: oldRestaurant?.featuredDishes ?? [],
-        imageUrl: await _resolveRestaurantImageUrl(),
-        description: _descCtrl.text.trim().isNotEmpty
-            ? _descCtrl.text.trim()
-            : null,
+        imageUrl: uploadedImageUrl,
+        description:
+        _descCtrl.text.trim().isNotEmpty ? _descCtrl.text.trim() : null,
         source: oldRestaurant?.source ?? 'manual',
         placeId: oldRestaurant?.placeId,
         distanceKm: oldRestaurant?.distanceKm,
@@ -445,7 +412,7 @@ class _AddEditRestaurantScreenState
         );
       }
     } finally {
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
     }
   }
 }
@@ -517,7 +484,8 @@ class _RestaurantImagePicker extends StatelessWidget {
                       color: Colors.black.withOpacity(0.55),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.close, color: Colors.white, size: 18),
+                    child:
+                    const Icon(Icons.close, color: Colors.white, size: 18),
                   ),
                 ),
               ),
